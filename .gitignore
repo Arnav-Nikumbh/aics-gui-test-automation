@@ -1,0 +1,12 @@
+# Python caches
+__pycache__/
+*.pyc
+
+# macOS folder files
+.DS_Store
+
+# Excel lock files of an open workbook
+~$*
+
+# Machine-specific run output (run-app / run-simulator logs, runner output) of every test start
+AICS2 TEST REPORT/Logs/

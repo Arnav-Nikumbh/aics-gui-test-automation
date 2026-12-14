@@ -1,0 +1,1 @@
+"""GUI automation project package."""

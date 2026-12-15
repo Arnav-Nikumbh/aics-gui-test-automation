@@ -62,6 +62,16 @@ TEST_FILES = (
     "csv_angle_unit_test.py",  # GEN-049 CSV in radians: "radians" headers, angle values = degrees in radians to the shown digits, other columns unchanged
     "csv_unknown_product_test.py",  # GEN-050 test.log: "does not tell the product", product list, Convert disabled until chosen, the same CSV as the original
     "csv_bad_input_test.py",  # GEN-051 empty and random-bytes logs give header-only CSVs; a 64 MB log cancelled halfway leaves no .csv / .csv.part
+    "config_open_read_test.py",  # GEN-052 Configuration per product: tab buttons, every tab reads ("Read <n> settings", ticks), every input = the simulator's stored value
+    "config_reset_retrieve_test.py",  # GEN-053 Platform: a typed value, Reset brings the read value back, Retrieve reads the device's; nothing written
+    "config_save_unchanged_test.py",  # GEN-055 Save on every freshly read tab of every product: "Nothing changed", no marks, nothing written (fails: OCT2 / OCT3-HP sequences rewritten)
+    "config_limits_test.py",  # GEN-056 every number box on OCT3-NS7700T: minimum and maximum save and read back, one step outside refused with the range message and a cross
+    "config_bad_input_test.py",  # GEN-057 empty, letters, fraction in a whole-number box: "enter a value" / "enter a number" / "must be a whole number", nothing written
+    "measurement_sequence_test.py",  # GEN-058 heading sequence: list entries, duplicate priority and all "-" refused, unique priorities save, read back, stored in order
+    "constellation_test.py",  # GEN-059 no constellation refused ("Constellation" / OCT2 "Select constellation"), one saves, read back, stored mask
+    "bandwidth_check_test.py",  # GEN-060 RS232 at 57600: overloaded rates refused with the computed percent and crosses on the port's rates, the fitting set saves
+    "rate_options_test.py",  # GEN-061 every data-rate list of every port of the 5 products offers exactly the descriptor's rates
+    "factory_restore_test.py",  # GEN-063 Restore factory settings on the simulator: question texts, No sends nothing, Yes: "done" message, window closes, reconnect after 4 s
 )
 
 

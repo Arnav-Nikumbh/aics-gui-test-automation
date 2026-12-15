@@ -363,7 +363,20 @@ The next free id is **HW-089**.
   `logging_record` (AICS's diagnostic log), `test_folder(case)` = `AICS2 TEST REPORT/Logs/<case>` (git-ignored),
   `remove_outputs`), `file_dialog.py` (the native Open dialog by Win32, as v1), `connection.disconnect_fast`,
   `ui_find.buttons_with_tooltips`, `status_lights.tab_contents` (moved from GEN-074), `binary_frames.decode` now adds
-  nav.speed as TelemetryDecoder, `view_catalog.py`
+  nav.speed as TelemetryDecoder, `config_model.py` (2026-12-15, GEN-052..063: a Python copy of Configuration from the
+  descriptors: `tabs` / `settings_of` / `short_tab_name` / `tab_tooltip` (ConfigurationLayout), `read_message`,
+  `shown_values` (ValueCodec + ReplyMapping), `text_of` / `option_text` (SettingText), editor kinds and the tokens each
+  input shows, `registered_controls` (mark order) and `port_sheet` (PortSheet), messages (`box_tooltip`,
+  `out_of_range_message`, `empty_message`, `not_a_number_message`, `whole_number_message`, sequence and minSelected
+  messages, `save_message`, `NOTHING_CHANGED`, `RESET_DONE`), `number_boxes`, `box_text` / `stored_value` / `step_of`,
+  `rule_breaks` / `valid_payload`, `fits_write_layout`, `port_load` / `overload_message` (BandwidthCheck)),
+  `config_view.py` (the Configuration window: `read_window` (one cached read of only its elements), `ConfigWindow`
+  (`select_tab`, `press_and_wait`, `message`, `marks`), `tab_buttons`, `message` (full text from the label's tooltip) /
+  `shown_message` (the on-screen, possibly cut, form), `marks` / `mark_summary`, `control_inputs` (a setting's inputs
+  by mark order), `sheet_cell` / `sheet_cells`, `edits_with_tooltip`, `set_text`, `choose` / `list_entries` (ComboBox
+  lists), `toggle`, `compare_values` (every input against stored values), `stored_payloads` / `make_valid` (direct
+  simulator reads / writes), `start_run` -> `ConfigRun` (simulator, AICS, connect, Configuration; `.stored_now()`,
+  `.close()`)), `view_catalog.py`
   (the 22 views, 6 sidebar sections and `NO_DEVICE_VIEWS`), `checks.py`
   (`report_checks`, as in v1), `scenario_runner.py` (`Row`, `write_rows`, `summarize`, as in v1), `report_helper.py`
   (v1 copy writing to `AICS2 TEST REPORT/test_results.json`). Added 2026-12-10 (afternoon): `ui_find.labels`
@@ -608,6 +621,31 @@ The next free id is **HW-089**.
   constant words (insStatus 0x40410481, hwStatus 0x00030000, gpsStatus 0x00050C0E, alignStatus 0x0000007F) every tab of
   all 5 products matched `status_model` label for label. OCT2-NS7300D-01A's OTHER card (healthIMU / IO / NAV, 35
   LEDs) never gets data on a binary link (ascii-only words).
+- **Configuration** (GEN-052..063, 2026-12-15): tab buttons are ToggleButtons (UIA Button with the Toggle pattern,
+  **no Invoke**: press with `iface_toggle.Toggle()`); Name = full tab name, visible Text = the short name ("Output"),
+  HelpText = "<full name>: <group names>"; the selected one is toggled. Each tab reads on its first show ("Reading n
+  settings..." then "Read n settings" / "Read 1 setting", 0.35-1.3 s). The action line follows the cards in tree
+  order: the message Text (its tooltip is always its whole text, set with it: read the tooltip, the on-screen Text can
+  be cut off, e.g. the overload message "... Nothing...") and Reset / Retrieve / Save by tooltip. Marks are icon Texts
+  with a tooltip (tick U+F05E0 "Read from the device" / "Saved and confirmed by the device", a cross with the problem
+  text), absent when there is none; every setting has one after a read or Reset, so a setting's inputs are found by
+  mark order (`control_inputs`), but Save clears all marks first and marks only what it sent or refused. Inputs: text
+  boxes are Edits (tooltip "<label>: <min> to <max> <unit>" only with both limits; SetValue types); lists are
+  ComboBoxes (Value = shown text; Expand opens ListItems under the main window, SelectionItem Select picks); chips,
+  segmented choices and switches are ToggleButtons named by their label; sequence lists have the tooltip "Priority of
+  <source>" and entries "–" (en dash), "1".."n". The Output tab is a port sheet: header Texts per port, rows by label,
+  data-rate rows under the caption "<GROUP> · HZ" with lists without unit; other settings after "WHOLE DEVICE".
+  Maintenance has only the command button (tooltip = descriptor help) and no action line; its question is an Alert
+  without owner (title and header = command name, the descriptor's "confirm", Yes / No): click the button with the
+  mouse (Invoke blocks), UIA Invoke works on Yes / No. Yes on Restore factory settings: "Sending..." too short to read,
+  then "Disconnected" with "Restore factory settings done: the device restarts, connecting again..." 0.34 s after Yes,
+  Configuration closed, "Connected" again 4.2 s later. Every value shown matched the simulator's stored payloads on all
+  5 products. The simulator stores a write's payload and replies with it (echo), so Save shows "Saved and confirmed";
+  where a descriptor gives no default it starts at 0 (PLX2-NS10 measurement sequences, OCT3-NS7710-HP constellation),
+  which AICS's rules refuse on Save (`make_valid` writes a valid value first). Labels in messages are the descriptor's
+  field labels ("minSog", "port", "X / Y / Z"; workbook OCT-019). Likely AICS defects found: Save rewrites settings
+  whose reply has more values than the write layout (GEN-055), and the factory restore question is cut off after "All
+  the custom ..." (GEN-063, screenshot).
 - **Display scale and view window geometry** (GEN-007 / GEN-008): the team PC runs at 125 % (DPI 120): screen px =
   1.25 x JavaFX px (the 248 px sidebar is 310 px). View windows are not UIA elements: `views.layout` sees one
   through its title bar and its content. The work area is right of the sidebar and as high as it ((310, 106) to
@@ -823,11 +861,33 @@ The next free id is **HW-089**.
       log's rate included read delays: the large log is now at least 64 MB) and the medium log converted too fast
       to read two percents (that check moved to the large log). AICS findings logged as observations, not fails.
     - The ten through the runner with GEN-074 (its tab reader moved to `status_lights`), 17:56-18:14: all 11 pass.
-  - **Next, in this order:** run all files together once (`tools/run_tests.py`, 47 files, about 55 min, from a
-    terminal) before the next demo; then Configuration (GEN-052+, OCT-012+). Raise with the user / testing lead: the
-    GEN-009 size defect, the late Raw Data line (after Clear still 1-3.6 s on this PC), the "No data" flash at 1 Hz,
-    open point 5 (0xA2A6 in GEN-037), open points 6 (CSV GNSS fix columns 0 on OCT3) and 7 (cut-off CSV card texts),
-    the slow Logging view reads until the first log, %.2f radians in the CSV. **Blocked:** GEN-076 (Firmware Update: "choose a valid package") needs a firmware
+  - **2026-12-15 (same PC, on main): the ten Simulator Configuration cases GEN-052, 053, 055..061, 063 written, run on
+    the real app and registered; nine pass and are marked Automated (55 of 119); GEN-055 fails on a likely AICS
+    defect and stays No.** GEN-054 (Both) needs hardware. New helpers `config_model.py` / `config_view.py` (above);
+    Read me open points 8-11 added. Each test reads the simulator's stored settings directly before AICS connects and,
+    where it matters, again after closing AICS ("nothing written").
+    - GEN-052 `tests/config_open_read_test.py` (30 checks, 5 products): tab buttons, "Read <n> settings" on every first
+      visit, one tick per setting, every input = the stored value (216 settings). Passed on its first run.
+    - GEN-053 `tests/config_reset_retrieve_test.py` (9), GEN-056 `tests/config_limits_test.py` (5; 14 boxes, 53
+      Saves), GEN-057 `tests/config_bad_input_test.py` (8), GEN-058 `tests/measurement_sequence_test.py` (10), GEN-059
+      `tests/constellation_test.py` (11; OCT3-NS7700T and OCT2's name), GEN-060 `tests/bandwidth_check_test.py` (7;
+      1033 / 519 / 262 / 133 % refused, 56 % saves), GEN-061 `tests/rate_options_test.py` (15; 191 lists, about 3 min),
+      GEN-063 `tests/factory_restore_test.py` (8; simulator only).
+    - GEN-055 `tests/config_save_unchanged_test.py` (15): fails on OCT2-NS7300D-01A and OCT3-NS7710-HP (open point 8:
+      sequences rewritten on an unchanged Save); the simulator's empty PLX2-NS10 sequences / OCT3-NS7710-HP
+      constellation are made valid first (open point 9).
+    - Test problems found and fixed: GEN-056 first skipped the Lever arm (a list field shown as three boxes:
+      `number_boxes` now includes list elements); GEN-060 read the cut-off on-screen message (`message` now reads the
+      label's tooltip, `shown_message` the screen form). Observations: the cut-off factory restore question (open
+      point 10, screenshot) and tab messages (open point 11).
+  - **Next, in this order:** run all files together once (`tools/run_tests.py`, 57 files, about 70 min, from a
+    terminal) before the next demo; then the next Simulator cases in workbook order (GEN-064 Clear heading offset,
+    GEN-065.., and the OCT Configuration cases OCT-012..025, which can reuse `config_model` / `config_view`). Raise with the
+    user / testing lead: the GEN-009 size defect, the GEN-055 sequence rewrite (open point 8), the cut-off factory
+    restore question (open point 10), the late Raw Data line (after Clear still 1-3.6 s on this PC), the "No data"
+    flash at 1 Hz, open point 5 (0xA2A6 in GEN-037), open points 6 (CSV GNSS fix columns 0 on OCT3) and 7 (cut-off
+    CSV card texts), 9 (simulator defaults) and 11 (cut-off tab messages), the slow Logging view reads until the first
+    log, %.2f radians in the CSV. **Blocked:** GEN-076 (Firmware Update: "choose a valid package") needs a firmware
     test package: building one needs the package password, which must not be used or copied; ask the user for a test
     package. Never press Update or Yes.
   - **Cannot run here:** the Hardware cases (5 generic, 12 OCT: no device on this PC) and the Virtual port cases

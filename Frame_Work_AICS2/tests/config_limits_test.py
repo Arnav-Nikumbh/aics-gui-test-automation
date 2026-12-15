@@ -34,49 +34,6 @@ from Frame_Work_AICS2.helpers.scenario_runner import Row, summarize, write_rows
 PRODUCT = "OCT3-NS7700T"
 
 
-def box_of(run, tooltip, number):
-    found = cv.edits_with_tooltip(run.config.items(), tooltip)
-    return found[number] if number < len(found) else None
-
-
-def try_value(run, prop, item, tooltip, number, value, device, read_message):
-    """Type ``value`` into the box, Save and Retrieve. Return (problems by check, new device value, log line)."""
-    text = cm.box_text(item, value)
-    box = box_of(run, tooltip, number)
-    if box is None:
-        return {"found": f"no box \"{tooltip}\" #{number + 1}"}, device, ""
-    cv.set_text(box, text)
-    saved, seconds = run.config.press_and_wait(cv.SAVE_TOOLTIP)
-    marks = cv.mark_summary(run.config.marks())
-    inside = item.min <= value <= item.max
-    problems = {}
-    if inside:
-        stored = cm.stored_value(item, value)
-        if stored == device:
-            wanted, wanted_marks = cm.NOTHING_CHANGED, {}
-        else:
-            wanted, wanted_marks = cm.save_message([prop]), {("tick", cm.SAVED_MARK): 1}
-        if saved != wanted or marks != wanted_marks or seconds is None:
-            problems["save"] = f"\"{text}\": \"{saved}\", marks {marks}; expected \"{wanted}\", {wanted_marks}"
-        device = stored
-    else:
-        refusal = cm.out_of_range_message(item)
-        if saved != refusal + cm.NOT_SAVED or marks != {("cross", refusal): 1}:
-            problems["refuse"] = (f"\"{text}\": \"{saved}\", marks {marks}; expected \"{refusal}{cm.NOT_SAVED}\" "
-                                  f"and one cross")
-    retrieved, retrieve_seconds = run.config.press_and_wait(cv.RETRIEVE_TOOLTIP, cv.READ_TIMEOUT)
-    box = box_of(run, tooltip, number)
-    shown = box.value if box is not None else None
-    wanted_text = cm.text_of(item, device)
-    if retrieved != read_message or shown != wanted_text or retrieve_seconds is None:
-        problems["inside read back" if inside else "outside read back"] = (
-            f"after \"{text}\": Retrieve \"{retrieved}\", box \"{shown}\"; expected \"{read_message}\", "
-            f"\"{wanted_text}\"")
-    line = (f"    \"{text}\": Save \"{saved}\"" + (f" ({seconds:.2f} s)" if seconds is not None else "")
-            + f", marks {marks or 'none'}; Retrieve \"{retrieved}\", box \"{shown}\".")
-    return problems, device, line
-
-
 def main():
     row = Row(
         "GEN-056",
@@ -116,7 +73,7 @@ def main():
                 if shown[tooltip] != count:
                     problems["found"].append(f"{tab.name}: {shown[tooltip]} boxes \"{tooltip}\", expected {count}")
             for prop, item, element, tooltip, number in boxes:
-                if box_of(run, tooltip, number) is None:
+                if cv.box_with_tooltip(run, tooltip, number) is None:
                     continue
                 boxes_tried += 1
                 device = run.values[prop.key][item.name]
@@ -130,7 +87,8 @@ def main():
                         left_out.append(f"{prop.name} {cm.typed_text(value)}")
                         log.append(f"    {cm.typed_text(value)}: cannot be typed in a hexadecimal box; left out.")
                         continue
-                    found, device, line = try_value(run, prop, item, tooltip, number, value, device, read_message)
+                    found, device, line, _ = cv.try_limit(run, prop, item, tooltip, number, value, device,
+                                                          read_message)
                     log.append(line)
                     for check, text in found.items():
                         problems[check].append(f"{prop.name} ({tooltip.strip()}) {text}")

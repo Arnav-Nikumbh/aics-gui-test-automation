@@ -11,7 +11,7 @@ import time
 from Frame_Work_AICS2.helpers.ui_find import find, snapshot, wait_until
 from Frame_Work_AICS2.helpers.view_catalog import VIEW_CAPABILITY, VIEW_TITLES
 from Frame_Work_AICS2.helpers.views import (
-    SLOW_VIEW_OPEN_TIMEOUT, VIEW_OPEN_TIMEOUT, close_all_views, open_view, window_texts,
+    SLOW_VIEW_NOTE_AFTER, SLOW_VIEW_OPEN_TIMEOUT, VIEW_OPEN_TIMEOUT, close_all_views, open_view, window_texts,
 )
 
 CONTENT_TIMEOUT = 5  # s: from the view window being seen to its content (or reason) being shown
@@ -62,9 +62,10 @@ def check_view(window, view, reason, tooltip, before):
     the sidebar and wait for "<view> is not available" with ``reason``, or (reason None) for content of its own (texts
     not in ``before``, the main window's texts before, and no "not available" or "Planned for milestone" text); close
     it. Return {"tooltip": lines, "tooltip_problems": [...], "view_problems": [...], "shown": the window's own texts,
-    "seconds": open + content + close, or None if the window was not seen}."""
+    "seconds": open + content + close, or None if the window was not seen, "observation": text or None}."""
     lines = tooltip.split("\n")
-    result = {"tooltip": lines, "tooltip_problems": [], "view_problems": [], "shown": [], "seconds": None}
+    result = {"tooltip": lines, "tooltip_problems": [], "view_problems": [], "shown": [], "seconds": None,
+              "observation": None}
     if reason is not None and lines[-1] != reason:
         result["tooltip_problems"].append(f"{view}: tooltip ends with \"{lines[-1]}\", not \"{reason}\"")
     elif reason is None and len(lines) != 2:
@@ -78,6 +79,9 @@ def check_view(window, view, reason, tooltip, before):
         result["view_problems"].append(f"{view}: window not seen within {limit} s")
         close_all_views(window)
         return result
+    if view == "Logging & CSV Export" and opened_in > SLOW_VIEW_NOTE_AFTER:
+        result["observation"] = (f"{view}'s window was seen {opened_in:.1f} s after the click (over "
+                                 f"{SLOW_VIEW_NOTE_AFTER} s: the slow UIA reads with this view open, likely AICS defect)")
     if reason is not None:
         shown = wait_until(lambda: {unavailable_title(view), reason} <= set(window_texts(window)), CONTENT_TIMEOUT)
         result["shown"] = [t for t in window_texts(window) if t not in before]
@@ -115,6 +119,8 @@ def check_views(window, product, software, log, per_view=None):
     bad_views = [problem for result in results.values() for problem in result["view_problems"]]
     timings = [f"{view} {result['seconds']:.1f} s" for view, result in results.items() if result["seconds"] is not None]
     log.append(f"{name}: views opened and closed (open + content + close): {', '.join(timings)}.")
+    log += [f"{name}: observation (not failed): {result['observation']}." for result in results.values()
+            if result["observation"]]
     if bad_tooltips:
         log.append(f"{name}: tooltip problems: " + "; ".join(bad_tooltips) + ".")
     if bad_views:

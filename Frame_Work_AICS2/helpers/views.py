@@ -21,7 +21,10 @@ RESTORE_TOOLTIP = "Restore the earlier size."  # the Maximise button's tooltip w
 WINDOWS_MENU_TOOLTIP = "Windows: arrange, minimise, restore or close the open views."  # TopBar.windowsMenu
 WELCOME_TITLE = "Welcome to INS Connect Suite"
 VIEW_OPEN_TIMEOUT = 5  # s: from the sidebar click to the view window's title being shown
-SLOW_VIEW_OPEN_TIMEOUT = 15  # s: the same for Logging & CSV Export (every UIA read of it takes seconds)
+# Logging & CSV Export: until the first Start Log of an AICS session every UIA read with it open takes seconds (likely
+# AICS defect, CLAUDE.md §13): 5-9 s on the team PC (2026-12-10), 39-46 s on the user's PC (2026-12-15)
+SLOW_VIEW_OPEN_TIMEOUT = 60  # s: from the sidebar click to its window's title being shown
+SLOW_VIEW_NOTE_AFTER = 15  # s: a longer time is logged as an observation (the slow reads), not failed
 VIEW_CLOSE_TIMEOUT = 5  # s: from "Close this view." to the window being gone
 
 
@@ -60,7 +63,8 @@ def window_texts(window):
 def content_elements(window):
     """{view title: UIA element of the view window's content}: the first Pane (a live view's ScrollPane) or List (Raw
     Data's lines) after the window's "Close this view." button, as ``layout`` reads it. Reading only these is much
-    faster than the whole window (2026-12-14, GNSS + Raw Data tiled: 0.18 s + 0.02 s against 0.73 s a read)."""
+    faster than the whole window (2026-12-14, GNSS + Raw Data tiled: 0.18 s + 0.02 s against 0.73 s a read). A window
+    without either (URFR, 2026-12-15) is left out: the next Close button starts the next window."""
     uia = IUIA()
     dll, iuia = uia.UIA_dll, uia.iuia
     cache = iuia.CreateCacheRequest()
@@ -73,17 +77,17 @@ def content_elements(window):
 
     def read():
         found = iuia.ElementFromHandle(window.handle).FindAllBuildCache(dll.TreeScope_Descendants, condition, cache)
-        contents, title, waiting = {}, None, None
+        contents, last_text, waiting = {}, None, None
         for index in range(found.Length):
             element = found.GetElement(index)
             kind, name = element.CachedControlType, element.CachedName or ""
-            if kind == dll.UIA_TextControlTypeId and name and not is_glyph(name) and waiting is None:
-                title = name
+            if kind == dll.UIA_TextControlTypeId and name and not is_glyph(name):
+                last_text = name
             elif kind == dll.UIA_ButtonControlTypeId and element.CachedHelpText == CLOSE_TOOLTIP:
-                waiting = title
+                waiting = last_text  # the title: the last text before the Close button
             elif kind in (dll.UIA_PaneControlTypeId, dll.UIA_ListControlTypeId) and waiting is not None:
                 contents[waiting] = element
-                waiting = title = None
+                waiting = None
         return contents
     return retry_if_gone(read)
 

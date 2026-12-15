@@ -42,12 +42,13 @@ class RunningSimulator:
     rate: int
     output_path: Path
     start_seconds: float
+    port: int = SIM_PORT
 
 
-def port_open(timeout=0.5):
-    """True if something accepts TCP connections on the simulator's port."""
+def port_open(timeout=0.5, port=SIM_PORT):
+    """True if something accepts TCP connections on the simulator's port (or ``port``)."""
     try:
-        with socket.create_connection((SIM_HOST, SIM_PORT), timeout=timeout):
+        with socket.create_connection((SIM_HOST, port), timeout=timeout):
             return True
     except OSError:
         return False
@@ -63,8 +64,8 @@ def machine_java():
     return Path(java_home) / "bin" / "java.exe"
 
 
-def direct_command(root, product, rate, serial, software):
-    """The SimulatorMain command line with --serial / --sw, and its CLASSPATH."""
+def direct_command(root, product, rate, serial, software, port=SIM_PORT):
+    """The SimulatorMain command line with --serial / --sw / --port, and its CLASSPATH."""
     if not SIM_CLASS_PATH_FILE.exists():
         raise RuntimeError(f"{SIM_CLASS_PATH_FILE} not found: run run-simulator.ps1 once (it writes the class path).")
     classes = root / "aics-sim" / "target" / "classes"
@@ -74,28 +75,33 @@ def direct_command(root, product, rate, serial, software):
         command += ["--serial", serial]
     if software:
         command += ["--sw", software]
+    if port != SIM_PORT:
+        command += ["--port", str(port)]
     return command, class_path
 
 
-def start_simulator(product, rate=DEFAULT_RATE, serial=None, software=None):
+def start_simulator(product, rate=DEFAULT_RATE, serial=None, software=None, port=SIM_PORT):
     """Start the simulator for ``product`` and return a RunningSimulator once its port accepts connections.
     ``serial`` / ``software``: the identity the simulator reports (default: the product's first serial prefix +
-    "000001", and the newest software version its descriptor mentions).
+    "000001", and the newest software version its descriptor mentions). ``port``: another TCP port to listen on (the
+    recorder sits on SIM_PORT, OCT-006); AICS's port list only offers SIM_PORT.
 
     RuntimeError if the port is already in use (another simulator running), the script ends first, or the port does
     not open within SIM_START_TIMEOUT.
     """
-    if port_open():
-        raise RuntimeError(f"Something already listens on {SIM_HOST}:{SIM_PORT}: stop the other simulator first.")
+    if port_open(port=port):
+        raise RuntimeError(f"Something already listens on {SIM_HOST}:{port}: stop the other simulator first.")
     root = get_aics2_root()
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     output_path = LOG_DIR / f"run-simulator_{datetime.now():%Y-%m-%d_%H-%M-%S}.txt"
-    identity = "".join(f" {option} {value}" for option, value in (("--serial", serial), ("--sw", software)) if value)
+    identity = "".join(f" {option} {value}" for option, value in (("--serial", serial), ("--sw", software),
+                                                                   ("--port", port if port != SIM_PORT else None))
+                       if value)
     print(f"Starting the simulator for {product} at {rate} Hz{identity}...", flush=True)
     started = time.monotonic()
     environment = None
-    if serial or software:
-        command, class_path = direct_command(root, product, rate, serial, software)
+    if serial or software or port != SIM_PORT:
+        command, class_path = direct_command(root, product, rate, serial, software, port)
         environment = dict(os.environ, CLASSPATH=class_path)
     else:
         command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "run-simulator.ps1"),
@@ -103,7 +109,7 @@ def start_simulator(product, rate=DEFAULT_RATE, serial=None, software=None):
     with open(output_path, "w", encoding="utf-8") as output:
         process = subprocess.Popen(command, cwd=root, env=environment, stdout=output, stderr=subprocess.STDOUT,
                                    creationflags=subprocess.CREATE_NO_WINDOW)
-    while not port_open():
+    while not port_open(port=port):
         if process.poll() is not None:
             raise RuntimeError(f"The simulator ended (exit code {process.returncode}) before the port opened:\n"
                                f"{_tail(output_path)}")
@@ -113,7 +119,7 @@ def start_simulator(product, rate=DEFAULT_RATE, serial=None, software=None):
         time.sleep(POLL_INTERVAL)
     start_seconds = time.monotonic() - started
     print(f"Simulator ready after {start_seconds:.1f} s.", flush=True)
-    return RunningSimulator(process, product, rate, output_path, start_seconds)
+    return RunningSimulator(process, product, rate, output_path, start_seconds, port)
 
 
 def reported_identity(simulator, timeout=5):
@@ -137,9 +143,9 @@ def stop_simulator(simulator):
         return True
     _kill_tree(simulator.process)
     deadline = time.monotonic() + 10
-    while port_open() and time.monotonic() < deadline:
+    while port_open(port=simulator.port) and time.monotonic() < deadline:
         time.sleep(POLL_INTERVAL)
-    return not port_open()
+    return not port_open(port=simulator.port)
 
 
 def _kill_tree(process):

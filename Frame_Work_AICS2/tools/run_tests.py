@@ -72,6 +72,37 @@ TEST_FILES = (
     "bandwidth_check_test.py",  # GEN-060 RS232 at 57600: overloaded rates refused with the computed percent and crosses on the port's rates, the fitting set saves
     "rate_options_test.py",  # GEN-061 every data-rate list of every port of the 5 products offers exactly the descriptor's rates
     "factory_restore_test.py",  # GEN-063 Restore factory settings on the simulator: question texts, No sends nothing, Yes: "done" message, window closes, reconnect after 4 s
+    "clear_heading_offset_test.py",  # GEN-064 Clear heading offset on every product: question, No sends nothing, Yes: "Clear heading offset done", still connected
+    "urfr_orientation_test.py",  # GEN-065 URFR: stored orientation shown, +90 X Submit (question, No / Yes), the 0x0063 matrix sent, Reset and Retrieve
+    "mag_calibration_test.py",  # GEN-066 Magnetic Calibration: Start, progress kept over a window close, Complete, Stop, Save; a stopped run does not save
+    "harmonisation_test.py",  # GEN-067 Harmonisation (PLX3-N 1.1): device error shown, INS values, refused references, Clear (question), Estimate, Retrieve
+    "aiding_start_stop_test.py",  # GEN-068 External Aiding Simulator: Start / Stop of the aiding, inputs locked while running, values sent
+    "distance_calculator_test.py",  # GEN-071 Distance Calculator: Use current position, Start, Measuring, Stop / Continue, the distance against a Python haversine
+    "distance_invalid_input_test.py",  # GEN-072 Distance Calculator bad input: empty, letters, out-of-range latitude / longitude refused with the message, limits accepted
+    "wmm_calculator_test.py",  # GEN-075 WMM Calculator: bad input messages, NOAA WMM2025 test points matched, a date outside the model asks and No sends nothing
+    "oct3_tx_guard_test.py",  # OCT-005 OCT3-NS7700T transmit guard: the guarded settings and commands are not offered or not sent
+    "oct3_raw_messages_test.py",  # OCT-007 Raw Data at 5 Hz: AAA1 / A2A2 / A2A3 / A2A4 / A2A7 at their sizes, nothing else, no A2A8
+    "oct3_gnss_view_test.py",  # OCT-008 GNSS View on OCT3-NS7700T: its status items and cards, none of PLX3-N's (accuracy, GNSS velocity, VDOP, jamming, spoofing)
+    "oct3_diagnostics_test.py",  # OCT-011 Diagnostics on OCT3-NS7700T: tabs, RESET card, COM-port overruns, dual antenna, alignment, Ethernet; no absent items
+    "oct3_config_layout_test.py",  # OCT-012 OCT3-NS7700T Configuration: 8 tabs, tooltip groups, every group on its tab, none of the forbidden settings
+    "oct3_output_lists_test.py",  # OCT-013 Output tab: NMEA / Binary per port, baud lists, GNSS RTK baud, NMEA and binary rate lists as the workbook writes them
+    "oct3_rates_per_port_test.py",  # OCT-014 RS422 CH2 rate and output type saved; every other port's rates and types unchanged on screen and in the simulator
+    "oct3_readback_settings_test.py",  # OCT-017 Constellation and GNSS RTK baud: Save takes 2-4.5 s (read back), confirmed, read back; an echo setting under 1.8 s
+    "oct3_limits_test.py",  # OCT-018 the workbook's limits of 14 boxes: tooltip, minimum / maximum saved, just outside refused with "must be between ..."
+    "oct3_setting_names_test.py",  # OCT-019 tooltips and messages name settings as shown (fails: internal names such as refHeading, minSog, ip)
+    "oct3_open_limits_test.py",  # OCT-020 speeds with only a minimum refuse -0.01 and save 1000; settings without limits save -1000 and 1000
+    "oct3_forbidden_commands_test.py",  # OCT-006 behind a recorder: every view, Retrieve and a Save per tab, Clear heading offset: no forbidden id sent, 0x0075 never read (opens Map: run from a terminal)
+    "connection_lost_test.py",  # GEN-018 (simulator part) simulator stopped while logging: "Connection lost" stays, Velocity closed, log stopped, closed and converts
+    "config_save_readback_test.py",  # GEN-054 (simulator part) a box, switch, list and segmented setting saved alone, read back after Retrieve and a reconnect, stored
+    "oct3_bandwidth_test.py",  # OCT-021 OCT3-NS7700T load check: 460800 overload refused, 84 % saves, 57600 overload refused, Ethernet everything at 200 Hz saves
+    "oct3_sequences_test.py",  # OCT-022 the five measurement sequences: sources, duplicate refused with a cross each, Reset, new orders saved, read back, stored
+    "oct3_constellation_test.py",  # OCT-023 constellation chips: factory 0x5F, none refused, GPS only saves (read back); fails: SBAS alone saves (open point 2)
+    "oct3_ethernet_settings_test.py",  # OCT-024 Ethernet: address boxes, Static IP and port saved with the restart text, empty / 256 refused, factory values back
+    "oct3_restart_message_test.py",  # OCT-025 Save messages: restart text for restart settings, reconnect text for baud, none for the lever arm
+    "oct3_can_test.py",  # OCT-026 (simulator part) CAN output, termination, source address and PGN saved together, read back, stored
+    "oct3_wmm_test.py",  # OCT-028 WMM Calculate and Save behind a recorder: 0x0075 never read, one write with the shown values on the button
+    "oct3_urfr_test.py",  # OCT-029 URFR on OCT3-NS7700T: its 3D model, -90 Z Submit Yes, the matrix sent, Retrieve shows it (-1 / 0 / 1), stored
+    "oct3_aiding_view_test.py",  # OCT-031 External Aiding Simulator on OCT3-NS7700T: six cards, no warnings, all sending 60 s, Stop
 )
 
 

@@ -376,7 +376,27 @@ The next free id is **HW-089**.
   by mark order), `sheet_cell` / `sheet_cells`, `edits_with_tooltip`, `set_text`, `choose` / `list_entries` (ComboBox
   lists), `toggle`, `compare_values` (every input against stored values), `stored_payloads` / `make_valid` (direct
   simulator reads / writes), `start_run` -> `ConfigRun` (simulator, AICS, connect, Configuration; `.stored_now()`,
-  `.close()`)), `view_catalog.py`
+  `.close()`); 2026-12-15 afternoon: `start_run(view=, prepare=, port=)` (another view instead of Configuration;
+  `prepare(run, log)` runs after the simulator starts, before the stored settings are read: a setup write or the
+  recorder; `port` for the simulator behind the recorder), `read_window(window, title)` (any view window's elements),
+  `switch_product`, `command_button` / `command_message` / `ask_command` / `read_question` (a command row and its
+  question), `setting_edits(run, tab, key)` (a setting's Edits by mark order: one, or four for an address),
+  `box_with_tooltip`, `try_limit` (type, Save, Retrieve and check one value: GEN-056 and OCT-018)),
+  `tool_view.py` (2026-12-15: the tool and calibration windows: `view_items`, `message_beside`, `action_message`
+  (an action line's message), `click` (mouse, for a button that opens an Alert), `question_with(window, pid, text)`
+  (an Alert found by a text: they have no title of their own), `button_named`, `text_after`), `distance_view.py`
+  (Distance Calculator), `urfr.py` (2026-12-15 evening, moved from GEN-065 for OCT-029: `Urfr` (`idle`, `state`,
+  `press`, `replies` = the 0x0063 frames in Raw Data, `clear`, `ask`, `answer`, `submit_yes`, `retrieve`), the turn
+  matrices, `turned`, `to_device`, `matrix_payload` / `payload_matrix` / `matrix_text`, the texts, `MODEL_FAILED`),
+  `aiding_view.py` (2026-12-15 evening, moved from GEN-068 for OCT-031: `packets()` from aiding_packets.json,
+  `read_cards`, `state`, `press`, `type_values`, `warnings` (connection warning and card notes), `VALID`, `SENDING` /
+  `STOPPED` / `ALL_EQUAL`), `config_view.sheet_combo` / `choose_in_sheet` (a port-sheet cell's list) and
+  `chip_inputs` / `chip_states` / `set_chips` (a chip setting's toggles by mark order; GEN-059 keeps its own copy),
+  `recorder.py` (2026-12-15, OCT-006: `Recorder` on 127.0.0.1:47001 forwarding to the
+  simulator on `TARGET_PORT` 47002, one `Session` per client with every byte it sent; `frame_id`, `read_target`),
+  `simulator.start_simulator(port=)` (runs SimulatorMain with `--port`), `views.content_elements` fix (2026-12-15: a
+  view without a Pane or List, such as URFR, took the next window's list; now every non-glyph Text before a Close
+  button ends the search), `view_catalog.py`
   (the 22 views, 6 sidebar sections and `NO_DEVICE_VIEWS`), `checks.py`
   (`report_checks`, as in v1), `scenario_runner.py` (`Row`, `write_rows`, `summarize`, as in v1), `report_helper.py`
   (v1 copy writing to `AICS2 TEST REPORT/test_results.json`). Added 2026-12-10 (afternoon): `ui_find.labels`
@@ -646,6 +666,63 @@ The next free id is **HW-089**.
   field labels ("minSog", "port", "X / Y / Z"; workbook OCT-019). Likely AICS defects found: Save rewrites settings
   whose reply has more values than the write layout (GEN-055), and the factory restore question is cut off after "All
   the custom ..." (GEN-063, screenshot).
+- **More Configuration facts** (2026-12-15 afternoon, OCT3-NS7700T): an address setting (INS IP, subnet, gateway,
+  server IP, MAC) is a row of Edits with the tooltips "<label>, byte <n>" (labels are internal: "ip", "mask", "gw",
+  "mac"); an octet over 255 gives "ip value should be between 0 to 255. Nothing was saved."; the INS IP boxes are
+  read-only while INS IP type is DHCP (UIA SetValue then fails with COMError 0x80131509: check
+  `iface_value.CurrentIsReadOnly` and choose "Static" first). A field without both limits has no tooltip and its
+  refusal prints "-" for the missing one ("minSog must be between 0 and - m/s"). 30 of 39 box tooltips (24 different
+  texts) and every refusal tried use internal names: a field without "label" gets its name (DescriptorLoader line 367);
+  37 such fields on OCT3-NS7700T, 32 on OCT2-NS7300D-01A, none on the others (OCT-019 fails on it; write-up
+  `Frame_Work_AICS2/defects/OCT-019_internal_setting_names.md`). Settings with ack "none-readback" (Constellation 0x0170, GNSS
+  RTK baud 0x2333): neither the firmware nor the simulator answers the write; AICS waits readbackDelayMs (2000) and
+  reads back (PropertyWriter), so Save takes 2.9-3.4 s against 0.5-1.2 s for an echo setting. The binary rates of all
+  four ports share 0x0212 (a port number in the payload), the NMEA rates 0x0112, the output types are one setting
+  0x0114 with four values: saving one port changes only that port (OCT-014). The transmit guard refuses a write whose
+  bytes contain "45851" with the cross "Command refused: it would contain the device maintenance code "45851"" and
+  sends nothing (OCT-005). Commands (Clear heading offset 0x0242, Maintenance or Magnetometer tab) show "<name> done";
+  afterWrite "restart" adds no hint (open point 12).
+- **Tool and calibration windows** (GEN-065..075, 2026-12-15 afternoon; `tool_view.py`): a calibration window (URFR,
+  Magnetic Calibration, Harmonisation) ends with an action line (CompactParts.actionLine): a hint Label without
+  tooltip, shown only while there is no message, and a message Label whose tooltip is its text, left of the buttons.
+  Their questions are Alerts without a title of their own: find them by a text (`question_with`) and click the button
+  that opens one with the mouse (`tool_view.click`). Raw Data lists the device's replies too, so what a window wrote
+  can be read from the echo frames (URFR: 0x0063). URFR turns: view = view x turn with TURN_X ((1,0,0),(0,0,-1),
+  (0,1,0)), TURN_Y ((0,0,1),(0,1,0),(-1,0,0)), TURN_Z ((0,1,0),(-1,0,0),(0,0,1)); Submit asks "Are you sure, you want
+  to save orientation?" (header "INS URFR orientation"). The simulator's calibrations (CalibrationBehaviour): Magnetic
+  Calibration answers Start with Started at once ("Waiting" never shown), reaches 100 % after 10 s (Complete), Stop
+  gives Stopped with 100 % if complete else 0 %, Save after a complete run gives Saved; Harmonisation: Clear -> status 1
+  ("Cleared"), an estimate in range -> 3 ("Done - restart to apply"), |roll| > 180 or |pitch| > 90 -> error 6, which
+  stays. Harmonisation is disabled on OCT3-NS7700T: GEN-067 runs on PLX3-N with software 1.1. External Aiding
+  Simulator: six cards from the aiding file, Start -> "Stop" pressed, inputs disabled, "Sending every 0.5 s"; three equal
+  magnetic values -> "Sending, but the device ignores three equal values". Distance Calculator: WGS-84 distance from the
+  start point to the shown position; bad input "Latitude: enter a number", "Latitude must be -90 to 90", "Longitude
+  must be -180 to 180". WMM Calculator: matched NOAA's WMM2025 test values exactly (model from WMM2025.COF in the
+  build); the date picker types dd/MM/yyyy; a date after 2030 asks "Date outside the model" (Yes / No).
+- **Recorder** (OCT-006, workbook Read me "Recorder"): simulator on 47002 (`start_simulator(port=47002)`), the Python
+  proxy (`recorder.Recorder`) on 47001, so AICS connects to "Device simulator (127.0.0.1:47001)" as usual. The test's
+  own direct reads (`stored_payloads`) are short sessions before AICS's, which is the session still open when
+  Configuration shows. Over connect, all 22 views, Retrieve of 7 tabs, a Save per tab, Clear heading offset and
+  Disconnect AICS sent 172 whole frames (164 reads of 52 ids, 8 writes) and none of the forbidden ids.
+  `Session.sent` keeps every byte the client sent; `Session.received` is only a byte count (no reply frames).
+- **OCT3-NS7700T facts** (2026-12-15 evening, OCT-021..031): the simulator's factory values: RS232 baud 460800, every
+  NMEA rate OFF, RS232 NAV_PARA1 50 Hz, constellation mask 0x5F (QZSS off), CAN output off with termination on, source
+  address 0x50, speed PGN 0x18FEF117, Ethernet DHCP / 192.168.1.10 / INS port 9595 / server port 9191 / MAC all 00,
+  lever arm boxes "0.000". "Use last known heading / position" is one setting `lk.flags` (0xB0, restart) on the
+  Platform tab, its two switches named "Last known heading" / "Last known position"; baud rates are on Output
+  (reconnect), and no OCT3 tab has both a restart and a reconnect setting (OCT open point 5). Save messages:
+  `cm.save_message` adds ". The port settings changed: disconnect and connect again." for reconnect, else ". Restart
+  the device to use the new settings." for restart. Load check (BandwidthCheck): 470000 bit/s on 460800 refused at
+  "102 %", 389000 saves, Ethernet has no rule. Duplicate sequence priorities: "Select unique priority of <sequence>.
+  Nothing was saved." with one cross per sequence. SBAS alone saves (OCT open point 2). An empty address box: "ip:
+  fill every box. Nothing was saved.". WMM: `mag.wmm` 0x0075 is 7 f32 (declination, inclination, total, horizontal,
+  north, east, vertical), write-only; the Magnetometer tab never reads it; "Calculate and Save" writes it once with the
+  values shown and shows "Sent to the device" (0.49 s). URFR loads `<capabilities.urfr.params.model>.mesh` from the
+  application (OCT3-NS7700T.mesh): "Loading the 3D model..." until loaded, "3D model not shown: <error>" on failure,
+  then no message. External Aiding Simulator: no connection warning on OCT3 (a port accepts both commands and aiding,
+  AidingRules.connectionWarning), six cards sending for 60 s without any error (the device never acknowledges aiding).
+  Simulator killed while logging: "Disconnected" with "Connection lost: Connection reset" 0.07 s later, still shown 6 s
+  later; the log stops with "Logging stopped: the device was disconnected." exactly as for a Disconnect (GEN-046).
 - **Display scale and view window geometry** (GEN-007 / GEN-008): the team PC runs at 125 % (DPI 120): screen px =
   1.25 x JavaFX px (the 248 px sidebar is 310 px). View windows are not UIA elements: `views.layout` sees one
   through its title bar and its content. The work area is right of the sidebar and as high as it ((310, 106) to
@@ -880,15 +957,70 @@ The next free id is **HW-089**.
       `number_boxes` now includes list elements); GEN-060 read the cut-off on-screen message (`message` now reads the
       label's tooltip, `shown_message` the screen form). Observations: the cut-off factory restore question (open
       point 10, screenshot) and tab messages (open point 11).
-  - **Next, in this order:** run all files together once (`tools/run_tests.py`, 57 files, about 70 min, from a
-    terminal) before the next demo; then the next Simulator cases in workbook order (GEN-064 Clear heading offset,
-    GEN-065.., and the OCT Configuration cases OCT-012..025, which can reuse `config_model` / `config_view`). Raise with the
-    user / testing lead: the GEN-009 size defect, the GEN-055 sequence rewrite (open point 8), the cut-off factory
-    restore question (open point 10), the late Raw Data line (after Clear still 1-3.6 s on this PC), the "No data"
-    flash at 1 Hz, open point 5 (0xA2A6 in GEN-037), open points 6 (CSV GNSS fix columns 0 on OCT3) and 7 (cut-off
-    CSV card texts), 9 (simulator defaults) and 11 (cut-off tab messages), the slow Logging view reads until the first
-    log, %.2f radians in the CSV. **Blocked:** GEN-076 (Firmware Update: "choose a valid package") needs a firmware
-    test package: building one needs the package password, which must not be used or copied; ask the user for a test
-    package. Never press Update or Yes.
+  - **2026-12-15 (afternoon, same PC, on main): the next 20 Simulator cases written, run on the real app and
+    registered; 19 pass and are marked Automated (74 of 119); OCT-019 fails on the likely AICS defect it was written
+    for (internal names, OCT open point 1) and stays No.** Read me open point 3 marked done, open points 12-14 added.
+    - GEN-064 `tests/clear_heading_offset_test.py` (30 checks, 5 products), GEN-065 `tests/urfr_orientation_test.py`
+      (8), GEN-066 `tests/mag_calibration_test.py` (9), GEN-067 `tests/harmonisation_test.py` (12; PLX3-N 1.1), GEN-068
+      `tests/aiding_start_stop_test.py` (9), GEN-071 `tests/distance_calculator_test.py` (10), GEN-072
+      `tests/distance_invalid_input_test.py` (5), GEN-075 `tests/wmm_calculator_test.py` (9; NOAA test values).
+    - OCT-005 `tests/oct3_tx_guard_test.py` (7), OCT-006 `tests/oct3_forbidden_commands_test.py` (5; recorder; opens
+      Map, so run it from a terminal), OCT-007 `tests/oct3_raw_messages_test.py` (5), OCT-008
+      `tests/oct3_gnss_view_test.py` (4), OCT-011 `tests/oct3_diagnostics_test.py` (6), OCT-012
+      `tests/oct3_config_layout_test.py` (4), OCT-013 `tests/oct3_output_lists_test.py` (5; 52 lists), OCT-014
+      `tests/oct3_rates_per_port_test.py` (4), OCT-017 `tests/oct3_readback_settings_test.py` (5), OCT-018
+      `tests/oct3_limits_test.py` (5; the workbook's limits, written in the test), OCT-020
+      `tests/oct3_open_limits_test.py` (7).
+    - OCT-019 `tests/oct3_setting_names_test.py` (2 checks): fails: 30 of 39 box tooltips (24 different texts) and
+      all four messages use internal names. The user chose to keep it failing and report it: the defect write-up is
+      `Frame_Work_AICS2/defects/OCT-019_internal_setting_names.md` (one file per AICS defect in `defects/`).
+    - Test problems found and fixed: GEN-075 overwrote the question result with a loop variable; GEN-065 found no
+      Raw Data list (the `views.content_elements` fix above); OCT-012 failed the Lever arm groups, which are the rows
+      of one table (accepted, written in its docstring); OCT-019 typed into read-only INS IP boxes (DHCP: choose
+      Static first); OCT-014 built a dict with tuple keys through `dict(**...)`. GEN-056 / GEN-057 now use
+      `try_limit` / `setting_edits` from config_view.
+  - **Full run of 2026-12-15 (13:46, from a terminal): stopped after 14 of 77 files at 14:17:47, during GEN-017 (not
+    stopped by the agent).** 9 passed; 5 failed, none of them new or using a helper changed that day: GEN-002 on the
+    Logging & CSV Export read (40.5 s against 15 s; 5.2 s on 2026-12-10), GEN-016 on a nameless window of the process
+    already there before Connect, likely a tooltip popup (test fixed to compare with the windows before Connect, not
+    re-run), and GEN-010 (Logging window not seen within 15 s on OCT2), OCT-003 ("0 sidebar buttons named Map") and
+    GEN-022 ("0 shown Disconnect buttons" right after a connect), all three between 14:14 and 14:16: controls missing
+    from AICS's UIA tree in tests that passed before.
+  - **Re-run of the five alone (14:31-14:49, from a terminal):** GEN-016 (with its fix), GEN-010, OCT-003 and GEN-022
+    pass; GEN-002 fails 3 of 3 on "Logging & CSV Export opens within 15 s" (content read 40.5 / 41.2 / 41.1 s; 6.0 s on
+    the team PC on 2026-12-10). On this PC every UIA read with Logging & CSV Export open before the first Start Log is
+    about 7x slower than on the team PC (the known likely AICS defect); GEN-010's Logging steps took 39-46 s per product,
+    so its 15 s window limit (`views.SLOW_VIEW_OPEN_TIMEOUT`) is borderline here, which is why it failed once in the full
+    run. The first re-run stopped by itself at 14:32 like the full run (nothing left running, terminal at its prompt;
+    cause not known; the user had typed in the full run's tab). **User's decision: raise the limit.**
+    `views.SLOW_VIEW_OPEN_TIMEOUT` is now 60 s (Logging & CSV Export only; GEN-002 gives it that limit, Health Byte
+    Decoder and Firmware Update keep 15 s), and a time over `views.SLOW_VIEW_NOTE_AFTER` (15 s) is logged as an
+    observation (GEN-002 also names it in the remarks; `product_views.check_views` logs it for GEN-010 / OCT-003).
+    Re-run 14:55-15:08: GEN-002 (Logging read 41.6 s, observation), GEN-044 and GEN-010 pass.
+  - **2026-12-15 (evening, same PC, on main): the remaining runnable cases written, run on the real app and
+    registered (TEST_FILES now 88 files).** The user asked for "the next 20"; only 11 can run here: the other Simulator
+    cases are the firmware ones (GEN-076..079, OCT-034..036: they need firmware test packages), the rest need hardware
+    or com0com. Seven pass and are marked Automated (81 of 119): OCT-021 `tests/oct3_bandwidth_test.py` (10 checks),
+    OCT-022 `tests/oct3_sequences_test.py` (7), OCT-024 `tests/oct3_ethernet_settings_test.py` (10), OCT-025
+    `tests/oct3_restart_message_test.py` (7), OCT-028 `tests/oct3_wmm_test.py` (6, behind the recorder), OCT-029
+    `tests/oct3_urfr_test.py` (6; screenshot of the 3D model in `AICS2 TEST REPORT/Logs/OCT-029`), OCT-031
+    `tests/oct3_aiding_view_test.py` (5; 60 s of sending). OCT-023 `tests/oct3_constellation_test.py` (8) fails on
+    OCT open point 2 (SBAS alone saves) and stays No. The simulator parts of the Both cases GEN-018
+    `tests/connection_lost_test.py` (8), GEN-054 `tests/config_save_readback_test.py` (10) and OCT-026
+    `tests/oct3_can_test.py` (4) pass; they stay No until their hardware part runs (decided here, conservatively:
+    the user may want them Yes). GEN-065 and GEN-068 now import `urfr.py` / `aiding_view.py`; both re-run: pass.
+    Test problems found and fixed: OCT-025 compared the typed "1.5" with the shown "1.500" (now `cm.text_of`);
+    OCT-028 treated `Session.received` as bytes; GEN-065 lost an import in the move. The 13 files (the 11 and GEN-065 /
+    GEN-068) through the runner from a terminal, 15:43-15:58: all pass except OCT-023 (open point 2, as alone).
+  - **Next, in this order:** run all 88 files from a terminal; ask the user for firmware test packages (GEN-076..079,
+    OCT-034..036). Raise with the user / testing lead: OCT open point 2 (SBAS alone, OCT-023) and 5 (OCT-025's
+    combined step), the GEN-009 size defect, the GEN-055 sequence rewrite (open point 8), OCT-019's internal names (OCT
+    open point 1), the cut-off factory restore question (open point 10), open points 12-14 (restart hint on commands,
+    MagCal "Waiting", Harmonisation error 6 and wording), the late Raw Data line (after Clear still 1-3.6 s on this PC),
+    the "No data" flash at 1 Hz, open point 5 (0xA2A6 in GEN-037), open points 6 (CSV GNSS fix columns 0 on OCT3) and 7
+    (cut-off CSV card texts), 9 (simulator defaults) and 11 (cut-off tab messages), the slow Logging view reads until
+    the first log, %.2f radians in the CSV. **Blocked:** the firmware cases GEN-076..079 and OCT-034..036 need firmware
+    test packages: building one needs the package password, which must not be used or copied; ask the user for test
+    packages. Never press Update or Yes.
   - **Cannot run here:** the Hardware cases (5 generic, 12 OCT: no device on this PC) and the Virtual port cases
     (7: they need com0com, which is not installed; installing it needs the user's approval).

@@ -5,8 +5,8 @@ does not reach it), wait for the Logging & CSV Export window, read it.
 Expected (texts copied from StatusBar / LoggingView):
   - the status bar shows "Disconnected" and one log button (the record icon, the only icon on the status bar's row,
     which is found as the row of "Disconnected");
-  - clicking it opens a view window titled "Logging & CSV Export" within SLOW_VIEW_OPEN_TIMEOUT (15 s: every UIA
-    read of this view takes seconds, CLAUDE.md §13);
+  - clicking it opens a view window titled "Logging & CSV Export" within SLOW_VIEW_OPEN_TIMEOUT (60 s: until the
+    first Start Log every UIA read of this view takes seconds, up to 46 s seen on one PC, CLAUDE.md §13);
   - "Start Log" is shown and disabled, and "Connect a device first" is shown (workbook);
   - beyond the workbook (LoggingView.refresh): "Stop Log" is shown and disabled, and the state reads "Not recording".
 The log button's tooltip ("Logging off. Click to open Logging.") is logged if UIA shows it, not checked.

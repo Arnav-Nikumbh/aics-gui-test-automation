@@ -42,8 +42,7 @@ FRACTION = 0.5  # added to the device value
 
 def setting_box(run, tab, key):
     """The setting's first input box, found by the order of the marks (all settings have a mark after a read)."""
-    inputs, _ = cv.control_inputs(run.config.items(), run.product, tab, run.software, key)
-    edits = [item for item in inputs or [] if item.kind == "Edit"]
+    edits = cv.setting_edits(run, tab, key)
     return edits[0] if edits else None
 
 

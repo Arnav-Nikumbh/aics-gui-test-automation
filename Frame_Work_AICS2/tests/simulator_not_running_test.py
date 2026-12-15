@@ -10,8 +10,8 @@ error text as the message, state DISCONNECTED):
     about 2 s); its text comes from Java and is only logged (workbook automation note);
   - the link text returns to "Disconnected" within the same limit and never reads "Connected";
   - "Connect" is shown and enabled, "Disconnect" is not shown, the port list is enabled;
-  - no dialog opened (no window under the main window, no other window of the process), and the main window still
-    takes input.
+  - no dialog opened (no window under the main window, no other window of the process, beyond those already there
+    before Connect, which are logged), and the main window still takes input.
 Side effects: none. If the simulator port is in use, the row fails ("stop the simulator first").
 """
 
@@ -40,6 +40,13 @@ WATCH_TIME = 10  # s: how long the status bar is watched after pressing Connect
 PROGRESS = re.compile(r"^(Opening .*\.\.\.|Searching for device at \d+ baud \(\d of \d\)\.\.\.)$")
 
 
+def describe_window(item):
+    """Name, control type, class and size of a window (to tell a tooltip popup from a dialog in the log)."""
+    rect = item.rectangle()
+    return (f"\"{item.window_text()}\" {item.element_info.control_type} {item.element_info.class_name} "
+            f"{rect.width()}x{rect.height()}")
+
+
 def main():
     row = Row(
         "GEN-016",
@@ -62,7 +69,11 @@ def main():
             wait_for_start_screen(window, log)
             selected = value_of(find(snapshot(window), control_type="ComboBox", help=PORT_TOOLTIP)[0].control)
             bar = StatusBar(window)
-            dialogs_before = len(dialogs(window, running.process_id))
+            # A window already there before Connect (seen 2026-12-15 in a full run: one nameless window of the
+            # process, most likely a JavaFX tooltip popup under the resting mouse) is not one that Connect opened
+            before = dialogs(window, running.process_id)
+            before_ids = {item.element_info.runtime_id for item in before}
+            dialogs_before = [describe_window(item) for item in before]
             press(window, "Connect")
             pressed = time.monotonic()
             problem_at = {}
@@ -79,15 +90,16 @@ def main():
             connects = find(seen, control_type="Button", name="Connect", shown_only=True)
             disconnects = find(seen, control_type="Button", name="Disconnect", shown_only=True)
             ports = find(seen, control_type="ComboBox", help=PORT_TOOLTIP)
-            opened = dialogs(window, running.process_id)
+            opened = [item for item in dialogs(window, running.process_id)
+                      if item.element_info.runtime_id not in before_ids]
             log.extend([
                 f"Port list before Connect: \"{selected}\".",
                 "Status bar from pressing Connect:\n" + describe_changes(changes),
                 (f"Problem message \"{problem_at['text']}\" with \"Disconnected\" {problem_at['at']:.2f} s after "
                  "pressing Connect." if problem_at else f"No problem message within {WATCH_TIME} s."),
                 f"Buttons: {[item.describe() for item in connects + disconnects]}; port list: "
-                f"{[item.describe() for item in ports]}; dialogs before / after: {dialogs_before} / "
-                f"{[item.window_text() for item in opened]}.",
+                f"{[item.describe() for item in ports]}; windows of the process before Connect: "
+                f"{dialogs_before or 'none'}; opened after: {[describe_window(item) for item in opened] or 'none'}.",
             ])
             checks = {
                 f"The port list shows \"{SIMULATOR_ENTRY}\"": selected == SIMULATOR_ENTRY,

@@ -25,12 +25,15 @@ from pywinauto.uia_element_info import UIAElementInfo
 
 from Frame_Work_AICS2.helpers import config_model as cm
 from Frame_Work_AICS2.helpers.build_files import products
-from Frame_Work_AICS2.helpers.connection import connect, connected_text
+from Frame_Work_AICS2.helpers.connection import connect, connected_text, disconnect
 from Frame_Work_AICS2.helpers.device_link import read_property, write_property
+from Frame_Work_AICS2.helpers.dialogs import DIALOG_OPEN_TIMEOUT, find_dialog, in_title_bar
 from Frame_Work_AICS2.helpers.launch_app import close_app, launch_app
 from Frame_Work_AICS2.helpers.main_window import wait_for_start_screen
-from Frame_Work_AICS2.helpers.simulator import reported_identity, start_simulator, stop_simulator
-from Frame_Work_AICS2.helpers.ui_find import bring_to_front, is_glyph, retry_if_gone, wait_until
+from Frame_Work_AICS2.helpers.simulator import SIM_PORT, reported_identity, start_simulator, stop_simulator
+from Frame_Work_AICS2.helpers.ui_find import (
+    bring_to_front, find, is_glyph, retry_if_gone, scroll_into_view, snapshot, wait_until,
+)
 from Frame_Work_AICS2.helpers.views import CLOSE_TOOLTIP, open_view
 
 VIEW = "Configuration"
@@ -70,8 +73,9 @@ def _kind_names(dll):
             if name.startswith("UIA_") and name.endswith("ControlTypeId")}
 
 
-def read_window(window):
-    """Every element of the Configuration window (after its "Close this view." button), in tree order."""
+def read_window(window, title=VIEW):
+    """Every element of the view window titled ``title`` (Configuration unless given), after its "Close this view."
+    button, in tree order."""
     uia = IUIA()
     dll, iuia = uia.UIA_dll, uia.iuia
     kinds = _kind_names(dll)
@@ -94,7 +98,7 @@ def read_window(window):
             if kind == "Button" and help_text == CLOSE_TOOLTIP:
                 if inside:
                     break  # the next view window
-                inside = _is_configuration_close(items_before=found, index=index, kinds=kinds)
+                inside = _is_window_close(found, index, kinds, title)
                 continue
             if not inside:
                 continue
@@ -112,14 +116,14 @@ def read_window(window):
     return retry_if_gone(read)
 
 
-def _is_configuration_close(items_before, index, kinds):
-    """True if the "Close this view." button at ``index`` belongs to the window titled Configuration: the last
-    text before it that is not an icon is the title."""
+def _is_window_close(found, index, kinds, title):
+    """True if the "Close this view." button at ``index`` belongs to the window titled ``title``: the last text
+    before it that is not an icon is the title."""
     for earlier in range(index - 1, -1, -1):
-        element = items_before.GetElement(earlier)
+        element = found.GetElement(earlier)
         name = element.CachedName or ""
         if kinds.get(element.CachedControlType) == "Text" and name and not is_glyph(name):
-            return name == VIEW
+            return name == title
     return False
 
 
@@ -656,14 +660,19 @@ class ConfigRun:
         self.running = self.simulator = None
 
 
-def start_run(product_name, log, rate=1):
-    """Start the simulator for a product (``rate`` Hz) and read its stored settings, start AICS v2, connect and open
-    Configuration. Return a ConfigRun (call ``close`` in ``finally``); RuntimeError if a step fails."""
+def start_run(product_name, log, rate=1, view=VIEW, prepare=None, port=SIM_PORT):
+    """Start the simulator for a product (``rate`` Hz), call ``prepare(run, log)`` if given (to write to the simulator
+    before AICS connects), read its stored settings, start AICS v2, connect and open Configuration (or the view named
+    ``view``; ``config`` is then None). ``port``: the simulator listens there instead, for a recorder that ``prepare``
+    starts on the port AICS connects to (OCT-006). Return a ConfigRun (call ``close`` in ``finally``); RuntimeError if
+    a step fails."""
     product = products()[product_name]
     run = ConfigRun(product_name, product)
     try:
-        run.simulator = start_simulator(product_name, rate=rate)
+        run.simulator = start_simulator(product_name, rate=rate, port=port)
         _, run.software = reported_identity(run.simulator)
+        if prepare is not None:
+            prepare(run, log)
         run.payloads = stored_payloads(product, run.software)
         run.values = shown_values_of(product, run.software, run.payloads)
         run.running = launch_app()
@@ -672,15 +681,174 @@ def start_run(product_name, log, rate=1):
         seconds, _ = connect(run.window, product_name)
         if seconds is None:
             raise RuntimeError(f"\"{connected_text(product_name)}\" not shown after pressing Connect")
-        if open_configuration(run.window) is None:
-            raise RuntimeError("Configuration did not open")
-        run.config = ConfigWindow(run.window)
+        if open_view(run.window, view) is None:
+            raise RuntimeError(f"{view} did not open")
+        run.config = ConfigWindow(run.window) if view == VIEW else None
         log.append(f"{product_name} simulator at {rate} Hz (software {run.software}); {len(run.payloads)} stored "
-                   f"settings read before connecting; connected in {seconds:.2f} s; Configuration open.")
+                   f"settings read before connecting; connected in {seconds:.2f} s; {view} open.")
         return run
     except Exception:
         run.close()
         raise
+
+
+def switch_product(run, product_name, log, rate=1):
+    """Disconnect, stop the run's simulator, start one for another product, read its stored settings, connect and
+    open Configuration again; the run then describes the new product. RuntimeError if a step fails."""
+    seconds, _ = disconnect(run.window)
+    if seconds is None:
+        raise RuntimeError("\"Disconnected\" not shown after pressing Disconnect")
+    stop_simulator(run.simulator)
+    run.simulator = None
+    run.product_name, run.product = product_name, products()[product_name]
+    run.simulator = start_simulator(product_name, rate=rate)
+    _, run.software = reported_identity(run.simulator)
+    run.payloads = stored_payloads(run.product, run.software)
+    run.values = shown_values_of(run.product, run.software, run.payloads)
+    seconds, _ = connect(run.window, product_name)
+    if seconds is None:
+        raise RuntimeError(f"\"{connected_text(product_name)}\" not shown after pressing Connect")
+    if open_configuration(run.window) is None:
+        raise RuntimeError("Configuration did not open")
+    run.config = ConfigWindow(run.window)
+    log.append(f"{product_name} simulator at {rate} Hz (software {run.software}); {len(run.payloads)} stored "
+               f"settings read before connecting; connected in {seconds:.2f} s; Configuration open.")
+
+
+def command_button(items, name):
+    """The command Button named ``name`` (CommandRow: the button's text is the command's name), or None."""
+    found = [item for item in items if item.kind == "Button" and item.name == name]
+    return found[0] if found else None
+
+
+def command_message(items, button):
+    """The text right of a command button on its row (CommandRow's message label); "" when empty."""
+    texts = [item for item in items if item.kind == "Text" and item.rect[0] >= button.rect[2] - 1
+             and item.rect[1] <= button.middle[1] <= item.rect[3] and not is_glyph(item.name)]
+    return texts[-1].name if texts else ""
+
+
+def ask_command(run, name):
+    """Click a command button with the mouse (AICS asks inside the click with showAndWait, so UIA Invoke would not
+    return) and return the question dialog, or None. RuntimeError if there is no such button."""
+    button = command_button(run.config.items(), name)
+    if button is None:
+        raise RuntimeError(f"no \"{name}\" button")
+    bring_to_front(run.window)
+    control = button.wrapper()
+    scroll_into_view(control)  # a command under a long tab (Magnetometer) can be scrolled out of the pane
+    control.click_input()
+    return wait_until(lambda: find_dialog(run.window, run.running.process_id, name), DIALOG_OPEN_TIMEOUT)
+
+
+def read_question(dialog):
+    """(texts once each, the dialog's own button names, texts the screen shows cut off: {full: cut}) of an Alert."""
+    tree = snapshot(dialog)
+    texts, cut = [], {}
+    for item in find(tree, control_type="Text"):
+        if not item.name or is_glyph(item.name) or item.name in texts:
+            continue
+        whole = next((text for text in texts if item.name.endswith("...")
+                      and text.startswith(item.name[:-3].rstrip())), None)
+        if whole is not None:
+            cut[whole] = item.name  # the inner Text of a label too small for its text
+        else:
+            texts.append(item.name)
+    buttons = [item.name for item in find(tree, control_type="Button") if not in_title_bar(item.control)]
+    return texts, buttons, cut
+
+
+def setting_edits(run, tab, key):
+    """The Edits of one setting outside the port sheet, found by the order of the marks (every setting has a mark
+    after a read, Retrieve or Reset; Save leaves marks only on what it sent or refused): a number box has one, an IP
+    address four. An empty list if not found."""
+    inputs, _ = control_inputs(run.config.items(), run.product, tab, run.software, key)
+    return [item for item in inputs or [] if item.kind == "Edit"]
+
+
+def box_with_tooltip(run, tooltip, number):
+    """The ``number``-th (0-based) Edit with this tooltip on the shown tab, or None."""
+    found = edits_with_tooltip(run.config.items(), tooltip)
+    return found[number] if number < len(found) else None
+
+
+def try_limit(run, prop, item, tooltip, number, value, device, read_message):
+    """Type ``value`` into a number box (found by tooltip and order), Save and Retrieve (GEN-056, OCT-018). Inside the
+    limits the Save must say "Saved 1 of 1 settings" with one tick (or "Nothing changed" for the device's own value);
+    outside, the out-of-range message ". Nothing was saved." and one cross with it; Retrieve then shows ``read_message``
+    and the device's value. Return ({check: problem}, the device's value after, a log line, (Save message, marks))."""
+    text = cm.box_text(item, value)
+    box = box_with_tooltip(run, tooltip, number)
+    if box is None:
+        return {"found": f"no box \"{tooltip}\" #{number + 1}"}, device, "", (None, {})
+    set_text(box, text)
+    saved, seconds = run.config.press_and_wait(SAVE_TOOLTIP)
+    found_marks = mark_summary(run.config.marks())
+    inside = item.min <= value <= item.max
+    problems = {}
+    if inside:
+        stored = cm.stored_value(item, value)
+        if stored == device:
+            wanted, wanted_marks = cm.NOTHING_CHANGED, {}
+        else:
+            wanted, wanted_marks = cm.save_message([prop]), {("tick", cm.SAVED_MARK): 1}
+        if saved != wanted or found_marks != wanted_marks or seconds is None:
+            problems["save"] = f"\"{text}\": \"{saved}\", marks {found_marks}; expected \"{wanted}\", {wanted_marks}"
+        device = stored
+    else:
+        refusal = cm.out_of_range_message(item)
+        if saved != refusal + cm.NOT_SAVED or found_marks != {("cross", refusal): 1}:
+            problems["refuse"] = (f"\"{text}\": \"{saved}\", marks {found_marks}; expected \"{refusal}{cm.NOT_SAVED}\" "
+                                  f"and one cross")
+    retrieved, retrieve_seconds = run.config.press_and_wait(RETRIEVE_TOOLTIP, READ_TIMEOUT)
+    box = box_with_tooltip(run, tooltip, number)
+    shown = box.value if box is not None else None
+    wanted_text = cm.text_of(item, device)
+    if retrieved != read_message or shown != wanted_text or retrieve_seconds is None:
+        problems["inside read back" if inside else "outside read back"] = (
+            f"after \"{text}\": Retrieve \"{retrieved}\", box \"{shown}\"; expected \"{read_message}\", "
+            f"\"{wanted_text}\"")
+    line = (f"    \"{text}\": Save \"{saved}\"" + (f" ({seconds:.2f} s)" if seconds is not None else "")
+            + f", marks {found_marks or 'none'}; Retrieve \"{retrieved}\", box \"{shown}\".")
+    return problems, device, line, (saved, found_marks)
+
+
+def sheet_combo(run, tab, label, port, caption=None):
+    """The list (ComboBox) of one port-sheet cell (row label, port id; ``caption`` for a data-rate row), or None."""
+    found = [item for item in sheet_cell(run.config.items(), run.product, tab, label, port, caption)
+             if item.kind == "ComboBox"]
+    return found[0] if found else None
+
+
+def choose_in_sheet(run, tab, label, port, text, caption=None):
+    """Choose ``text`` in one port-sheet cell's list (OCT-021); return True if the cell then shows it."""
+    combo = sheet_combo(run, tab, label, port, caption)
+    if combo is None:
+        return False
+    if combo.value != text:
+        choose(run.window, combo, text)
+    combo = sheet_combo(run, tab, label, port, caption)
+    return combo is not None and combo.value == text
+
+
+def chip_inputs(run, tab, key):
+    """{name: toggle item} of a setting's chips, segmented choices or switch (found by mark order, so after a read,
+    Retrieve or Reset; GEN-059 has its own copy)."""
+    inputs, _ = control_inputs(run.config.items(), run.product, tab, run.software, key)
+    return {item.name: item for item in inputs or [] if item.kind == "Button" and item.toggled is not None}
+
+
+def chip_states(run, tab, key):
+    return {name: item.toggled for name, item in chip_inputs(run, tab, key).items()}
+
+
+def set_chips(run, tab, key, wanted):
+    """Toggle a setting's chips to ``wanted`` ({name: on}); return the names that do not show the wanted state."""
+    for name, item in chip_inputs(run, tab, key).items():
+        if name in wanted and item.toggled != wanted[name]:
+            toggle(item)
+    shown = chip_states(run, tab, key)
+    return [name for name, on in wanted.items() if shown.get(name) != on]
 
 
 def unchanged(before, after, keys=None):

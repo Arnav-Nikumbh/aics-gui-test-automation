@@ -37,11 +37,11 @@ from Frame_Work_AICS2.helpers.app_exit import press_in_dialog
 from Frame_Work_AICS2.helpers.checks import report_checks
 from Frame_Work_AICS2.helpers.connection import DISCONNECTED, StatusBar, connected_text, describe_changes
 from Frame_Work_AICS2.helpers.dialogs import (
-    DIALOG_CLOSE_TIMEOUT, DIALOG_OPEN_TIMEOUT, find_dialog, in_title_bar, is_modal, owner_handle,
+    DIALOG_CLOSE_TIMEOUT, DIALOG_OPEN_TIMEOUT, find_dialog, is_modal, owner_handle,
 )
 from Frame_Work_AICS2.helpers.log_files import test_folder
 from Frame_Work_AICS2.helpers.scenario_runner import Row, summarize, write_rows
-from Frame_Work_AICS2.helpers.ui_find import bring_to_front, find, snapshot, wait_until
+from Frame_Work_AICS2.helpers.ui_find import wait_until
 from Frame_Work_AICS2.helpers.views import view_window_titles
 
 PRODUCT = "OCT3-NS7700T"
@@ -56,46 +56,6 @@ RECONNECT_MIN, RECONNECT_MAX = 3.8, 6.0  # s from "Disconnected" to "Connected Â
 WATCH_TIMEOUT = 20  # s: from Yes to connected again
 SENDING_WATCH = 3  # s: reads of the button's message after Yes, until the Configuration window closes
 REPAINT_SETTLE = 0.3  # s: after bringing the question to the front, before its screenshot
-
-
-def command_button(run, name, items=None):
-    found = [item for item in (items if items is not None else run.config.items())
-             if item.kind == "Button" and item.name == name]
-    return found[0] if found else None
-
-
-def command_message(items, button):
-    """The text right of the command button on its row (CommandRow's message label); "" when empty."""
-    texts = [item for item in items if item.kind == "Text" and item.rect[0] >= button.rect[2] - 1
-             and item.rect[1] <= button.middle[1] <= item.rect[3] and not cv.is_glyph(item.name)]
-    return texts[-1].name if texts else ""
-
-
-def ask(run, name):
-    """Click the command button with the mouse and return the question dialog (or None)."""
-    button = command_button(run, name)
-    if button is None:
-        raise RuntimeError(f"no \"{name}\" button")
-    bring_to_front(run.window)
-    button.wrapper().click_input()
-    return wait_until(lambda: find_dialog(run.window, run.running.process_id, name), DIALOG_OPEN_TIMEOUT)
-
-
-def read_dialog(dialog):
-    """(texts once each, the dialog's own button names, texts the screen shows cut off: {full: cut})."""
-    tree = snapshot(dialog)
-    texts, cut = [], {}
-    for item in find(tree, control_type="Text"):
-        if not item.name or cv.is_glyph(item.name) or item.name in texts:
-            continue
-        whole = next((text for text in texts if item.name.endswith("...")
-                      and text.startswith(item.name[:-3].rstrip())), None)
-        if whole is not None:
-            cut[whole] = item.name  # the inner Text of a label too small for its text
-        else:
-            texts.append(item.name)
-    buttons = [item.name for item in find(tree, control_type="Button") if not in_title_bar(item.control)]
-    return texts, buttons, cut
 
 
 def main():
@@ -130,10 +90,10 @@ def main():
 
         # No
         run.config.select_tab(MAINTENANCE)
-        dialog = ask(run, command.name)
+        dialog = cv.ask_command(run, command.name)
         if dialog is None:
             raise RuntimeError(f"no \"{command.name}\" dialog within {DIALOG_OPEN_TIMEOUT} s of the click")
-        texts, buttons, cut = read_dialog(dialog)
+        texts, buttons, cut = cv.read_question(dialog)
         log.append(f"Question: title \"{dialog.element_info.name}\"; texts {texts}; buttons {buttons}; owner "
                    f"{owner_handle(dialog)}, modal flag {is_modal(dialog)}.")
         if cut:
@@ -150,8 +110,8 @@ def main():
                             DIALOG_CLOSE_TIMEOUT)
         time.sleep(1)  # anything sent would show "Sending..." within this time
         items = run.config.items()
-        button = command_button(run, command.name, items)
-        after_no = command_message(items, button) if button else None
+        button = cv.command_button(items, command.name)
+        after_no = cv.command_message(items, button) if button else None
         bar = StatusBar(run.window)
         link_after_no = bar.link_text()
         titles_after_no = view_window_titles(run.window)
@@ -159,7 +119,7 @@ def main():
                    f"\"{link_after_no}\"; view windows {titles_after_no}.")
 
         # Yes
-        dialog = ask(run, command.name)
+        dialog = cv.ask_command(run, command.name)
         if dialog is None:
             raise RuntimeError(f"no \"{command.name}\" dialog within {DIALOG_OPEN_TIMEOUT} s of the second click")
         start = time.monotonic()
@@ -169,8 +129,8 @@ def main():
             items = run.config.items()
             if not items:
                 break
-            button = command_button(run, command.name, items)
-            text = command_message(items, button) if button else ""
+            button = cv.command_button(items, command.name)
+            text = cv.command_message(items, button) if button else ""
             if text and (not messages or messages[-1][1] != text):
                 messages.append((time.monotonic() - start, text))
         window_closed_at = time.monotonic() - start

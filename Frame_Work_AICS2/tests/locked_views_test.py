@@ -9,7 +9,8 @@ Expected:
     this view." button) within VIEW_OPEN_TIMEOUT that shows "<view> is not available" and "Connect a supported device
     first."; closing it removes that panel and shows "Welcome to INS Connect Suite" again within VIEW_CLOSE_TIMEOUT;
   - the 3 views that need no device are not locked: their tooltips do not contain that reason, and they open within
-    NO_DEVICE_VIEW_OPEN_TIMEOUT with their normal content and no "<view> is not available" panel:
+    NO_DEVICE_VIEW_OPEN_TIMEOUT (Logging & CSV Export: views.SLOW_VIEW_OPEN_TIMEOUT) with their normal content and no
+    "<view> is not available" panel:
       Health Byte Decoder: "Product code" and the "Open" button;
       Logging & CSV Export: "RECORD LOG", "CONVERT LOG TO CSV", "Connect a device first", "Start Log" disabled;
       Firmware Update: "BEFORE YOU START", "Browse..." enabled, "Update" disabled;
@@ -18,8 +19,10 @@ Expected:
   - the status bar still shows "Disconnected" at the end.
 Times run from the click until the test has read the content (or the welcome panel), so they include the UIA reads,
 and a time over its limit fails even if the last read only finished late. While Logging & CSV Export is open every
-read of the window takes seconds (seen 2026-12-10, likely GUI defect; the view itself shows in about 0.1 s), hence
-the longer limit for the views that need no device.
+read of the window takes seconds (likely GUI defect; the view itself shows in about 0.1 s): its content was read 5-6 s
+after the click on the team PC (2026-12-10) and 40.5-41.2 s on the user's PC (2026-12-15), hence its own limit of
+60 s; over views.SLOW_VIEW_NOTE_AFTER (15 s) the time is logged as an observation and named in the remarks, not
+failed (user's decision, 2026-12-15).
 Not checked: the greyed look of locked buttons (a colour); a "not available" window being rebuilt once a device
 connects (GEN-010, which connects to the simulator); the other lock reasons (firmware update in progress, view not
 supported by the product), which need a device.
@@ -47,8 +50,10 @@ from Frame_Work_AICS2.helpers.ui_find import (
     bring_to_front, find, help_text, is_shown, name_of, process_windows, shown_texts, snapshot, wait_until,
 )
 from Frame_Work_AICS2.helpers.view_catalog import NO_DEVICE_VIEWS, VIEW_TITLES
+from Frame_Work_AICS2.helpers.views import SLOW_VIEW_NOTE_AFTER, SLOW_VIEW_OPEN_TIMEOUT
 
 REASON = "Connect a supported device first."
+LOGGING_VIEW = "Logging & CSV Export"
 CLOSE_TOOLTIP = "Close this view."
 WELCOME_TITLE = "Welcome to INS Connect Suite"
 LOCKED_VIEWS = tuple(view for view in VIEW_TITLES if view not in NO_DEVICE_VIEWS)
@@ -59,7 +64,8 @@ NORMAL_CONTENT = {  # view -> (texts shown, {button: required enabled state, Non
 }
 
 VIEW_OPEN_TIMEOUT = 5  # s: from the sidebar click to a locked view's window showing its content
-NO_DEVICE_VIEW_OPEN_TIMEOUT = 15  # s: the same for a view needing no device (reading Logging & CSV Export takes 5-6 s)
+NO_DEVICE_VIEW_OPEN_TIMEOUT = 15  # s: the same for Health Byte Decoder and Firmware Update (0.4-0.5 s seen);
+# Logging & CSV Export has views.SLOW_VIEW_OPEN_TIMEOUT (60 s)
 VIEW_CLOSE_TIMEOUT = 5  # s: from "Close this view." to the welcome panel being shown again
 
 
@@ -83,7 +89,9 @@ class ViewResult:
 
     @property
     def open_limit(self):
-        return VIEW_OPEN_TIMEOUT if self.locked else NO_DEVICE_VIEW_OPEN_TIMEOUT
+        if self.locked:
+            return VIEW_OPEN_TIMEOUT
+        return SLOW_VIEW_OPEN_TIMEOUT if self.view == LOGGING_VIEW else NO_DEVICE_VIEW_OPEN_TIMEOUT
 
     @property
     def opened(self):
@@ -247,9 +255,9 @@ def main():
         "Views locked before connecting",
         f"With no device connected, the {len(LOCKED_VIEWS)} views that need a device are locked: each sidebar "
         f"tooltip ends with \"{REASON}\", and a click opens a window \"<view> is not available\" with that reason, "
-        "which closes back to the welcome panel. Health Byte Decoder, Logging & CSV Export and Firmware Update "
-        f"open within {NO_DEVICE_VIEW_OPEN_TIMEOUT} s with their normal content. No other window appears, and the "
-        "status bar still shows \"Disconnected\".",
+        f"which closes back to the welcome panel. Health Byte Decoder and Firmware Update open within "
+        f"{NO_DEVICE_VIEW_OPEN_TIMEOUT} s, Logging & CSV Export within {SLOW_VIEW_OPEN_TIMEOUT} s, with their normal "
+        "content. No other window appears, and the status bar still shows \"Disconnected\".",
     )
     running, log, fatal_error = None, [], None
     try:
@@ -305,7 +313,7 @@ def main():
                     not not_closed,
             }
             for result in free:
-                checks[f"{result.view} opens within {NO_DEVICE_VIEW_OPEN_TIMEOUT} s with "
+                checks[f"{result.view} opens within {result.open_limit} s with "
                        f"{content_description(result.view)} and no \"not available\" panel"] = (
                     result.opened and not result.note and not result.problems)
             checks.update({
@@ -314,9 +322,18 @@ def main():
                 "No other window of the application appeared (no error dialog)": not windows_seen,
                 "Status bar still shows \"Disconnected\" at the end": "Disconnected" in end_texts,
             })
+            logging_read = results[LOGGING_VIEW].opened_in
+            observation = None
+            if logging_read is not None and logging_read > SLOW_VIEW_NOTE_AFTER:
+                observation = (f"{LOGGING_VIEW}'s content was read {logging_read:.1f} s after the click (over "
+                               f"{SLOW_VIEW_NOTE_AFTER} s; 5-6 s on the team PC): the slow UIA reads while this view "
+                               "is open, likely AICS defect")
+                log.append(f"Observation (not failed): {observation}.")
             passed, text = report_checks(checks, details)
             log.append(text)
             row.finish(passed, "\n\n".join(log))
+            if observation:
+                row.remarks += f" Observation: {observation}."
     except Exception as error:
         fatal_error = f"{type(error).__name__}: {error}"
         row.fail("Test did not complete.", "\n\n".join(log + [fatal_error]))

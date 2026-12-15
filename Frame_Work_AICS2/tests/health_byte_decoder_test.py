@@ -37,17 +37,15 @@ project_root = str(Path(__file__).resolve().parents[2])
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from pywinauto import mouse
-
 from Frame_Work_AICS2.helpers.build_files import describe_source, products
 from Frame_Work_AICS2.helpers.checks import report_checks
 from Frame_Work_AICS2.helpers.launch_app import close_app, launch_app
 from Frame_Work_AICS2.helpers.main_window import wait_for_start_screen
 from Frame_Work_AICS2.helpers.scenario_runner import Row, summarize, write_rows
-from Frame_Work_AICS2.helpers.status_lights import light_of, tab_contents
-from Frame_Work_AICS2.helpers.status_model import ProductStatus, consistent_words, expected, expected_texts
+from Frame_Work_AICS2.helpers.status_lights import check_tabs
+from Frame_Work_AICS2.helpers.status_model import ProductStatus, consistent_words
 from Frame_Work_AICS2.helpers.ui_find import (
-    bring_to_front, find, labels, scroll_into_view, snapshot, wait_until,
+    bring_to_front, find, labels, snapshot, wait_until,
 )
 
 VIEW = "Health Byte Decoder"
@@ -66,7 +64,6 @@ OTHER_WORD = 0x00000003  # words without a standard name (OCT2-NS7300D-01A healt
 
 VIEW_OPEN_TIMEOUT = 5  # s: from pressing the sidebar button to the product code input being shown
 MESSAGE_TIMEOUT = 3  # s: from pressing Open / Decode to the message changing
-TAB_TIMEOUT = 3  # s: from selecting a tab to its first card being shown
 
 
 def message_of(window):
@@ -94,60 +91,6 @@ def press(window, name):
 
 def word_inputs(window):
     return [item for item in find(snapshot(window), control_type="Edit", shown_only=True) if item.help != CODE_TOOLTIP]
-
-
-def inside(rect, outer):
-    return (outer.left <= rect.left and rect.right <= outer.right
-            and outer.top <= rect.top and rect.bottom <= outer.bottom)
-
-
-def read_tabs(window, status, typed, log):
-    """Select each tab and compare it with the model; return the problems found (empty = all as expected)."""
-    problems = []
-    tabs = find(snapshot(window), control_type="Tab", shown_only=True)
-    if len(tabs) != 1:
-        return [f"{len(tabs)} status tab panes shown"]
-    tab_control = tabs[0].control
-    headers = [item.name for item in find(snapshot(tab_control), control_type="TabItem")]
-    if headers != list(status.tabs):
-        problems.append(f"tabs {headers}, expected {list(status.tabs)}")
-    for header in [name for name in headers if name in status.tabs]:
-        cards = status.tabs[header]
-        tab_item = find(snapshot(tab_control), control_type="TabItem", name=header)[0].control
-        tab_item.iface_selection_item.Select()
-        want = expected_texts(cards, typed)
-        wait_until(lambda: [name for name, _ in tab_contents(tab_control)][:1] == want[:1], TAB_TIMEOUT)
-        shown = tab_contents(tab_control)
-        names = [name for name, _ in shown]
-        if names != want:
-            problems.append(f"{header}: shows {names}, expected {want}")
-            continue
-        bring_to_front(window)
-        rect = window.rectangle()
-        mouse.move(coords=((rect.left + rect.right) // 2, rect.top + 8))  # title bar: no tooltip over a chip
-        wrong, position = [], 0
-        for card in cards:
-            position += 1
-            for subgroup, chips in card.lines:
-                position += 1 if subgroup else 0
-                for chip in chips:
-                    control = shown[position][1]
-                    position += 2 if chip.display == "text" else 1
-                    if chip.display == "text":
-                        continue
-                    on_screen = scroll_into_view(control) and inside(control.rectangle(), window.rectangle())
-                    if not on_screen:
-                        wrong.append(f"{card.title}/{subgroup + '/' if subgroup else ''}{chip.name}: could not be "
-                                     "scrolled into view, LED not read")
-                        continue
-                    light, counts = light_of(control)
-                    if light != expected(chip, typed):
-                        wrong.append(f"{card.title}/{subgroup + '/' if subgroup else ''}{chip.name}: "
-                                     f"{light} (pixels {counts}), expected {expected(chip, typed)}")
-        lights = sum(1 for card in cards for _, chips in card.lines for chip in chips if chip.display != "text")
-        log.append(f"  {header}: {len(names)} labels as expected; {lights - len(wrong)} of {lights} LEDs as decoded.")
-        problems += [f"{header}: {item}" for item in wrong]
-    return problems
 
 
 def main():
@@ -223,7 +166,7 @@ def main():
                     shown = wait_message(window, want)
                     log.append(f"  Typed {', '.join(f'{word} 0x{value:08X}' for word, value in typed.items())}, "
                                f"{list(status.words)[-1]} empty; Decode: \"{shown}\".")
-                    problems = read_tabs(window, status, typed, log)
+                    problems, _ = check_tabs(window, status, typed, log)
                     if problems:
                         log.append("  Different from the descriptor: " + "; ".join(problems))
                     checks[f"{product_code} ({product}): Decode with the last word empty gives \"{want}\", and every "

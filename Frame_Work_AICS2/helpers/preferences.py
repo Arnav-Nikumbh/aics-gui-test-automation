@@ -16,6 +16,23 @@ ANGLE_UNIT = "angle/Unit"  # "/D/E/G/R/E/E/S" or "/R/A/D/I/A/N/S"; none means de
 ONLINE_MAP = "online/Map"  # key onlineMap: "true" / "false"; no value means on (AppSettings.loadOnlineMap)
 
 
+LAST_BAUD_KEY = PREFS_KEY + r"\last/Baud"  # sub-node lastBaud: the baud rate each port last connected at
+
+
+def java_name(name):
+    """The registry form of a Java key or value: "/" before each upper-case letter ("COM10" -> "/C/O/M10")."""
+    return "".join("/" + character if character.isupper() else character for character in name)
+
+
+def last_baud(port):
+    """The baud rate AICS remembers for ``port`` (AppSettings.loadLastBaud: tried first at the next connect), or 0."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, LAST_BAUD_KEY) as key:
+            return int(java_value(winreg.QueryValueEx(key, java_name(port))[0]))
+    except (FileNotFoundError, ValueError):
+        return 0
+
+
 def read_raw(name):
     """The registry string of ``name``, or None if it is not stored (AICS then uses its default)."""
     try:

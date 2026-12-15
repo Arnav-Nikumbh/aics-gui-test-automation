@@ -211,9 +211,47 @@ def consistent_words(status, words):
     return words
 
 
-def expected_texts(cards, typed):
+def second_chip(chip):
+    """The chip as read from its repeat in the other word (``Chip.second``), or None."""
+    return None if chip.second is None else Chip(chip.name, chip.second, chip.display, chip.choice)
+
+
+def live_expected(chip, typed):
+    """What a chip may show with live frames: ``expected``, except for an LED chip read from two words whose items
+    give different colours: then either colour (a frozenset). StatusRow.newestIndicator shows the second word only
+    when it is strictly newer in milliseconds, so with both words in one burst of frames it depends on whether the
+    burst crossed a millisecond."""
+    main = expected(chip, typed)
+    other = second_chip(chip)
+    if other is None or chip.display == "text":
+        return main
+    second = expected(other, typed)
+    return main if second == main else frozenset((main, second))
+
+
+def disagreeing_repeats(status):
+    """[(chip as "CARD/name", value, colour by its item, colour by its repeat)] for every LED chip read from two words
+    whose items give different colours for the same value of their bits (all values of the item's width)."""
+    found = []
+    for cards in status.tabs.values():
+        for card in cards:
+            for _, chips in card.lines:
+                for chip in chips:
+                    other = second_chip(chip)
+                    if other is None or chip.display == "text":
+                        continue
+                    for value in range(1 << min(chip.item.width, chip.second.width)):
+                        typed = {chip.item.word: value << chip.item.bit}
+                        typed[chip.second.word] = typed.get(chip.second.word, 0) | (value << chip.second.bit)
+                        main, second = expected(chip, typed), expected(other, typed)
+                        if main != second:
+                            found.append((f"{card.title}/{chip.name}", value, main, second))
+    return found
+
+
+def expected_texts(cards, typed, expect=expected):
     """The labels a tab shows, top to bottom (each once), for the typed words: card titles, sub-group names, chip
-    names and the texts of text chips."""
+    names and the texts of text chips (``expect``: status_model.expected or live_expected)."""
     shown = []
     for card in cards:
         shown.append(card.title)
@@ -223,5 +261,5 @@ def expected_texts(cards, typed):
             for chip in chips:
                 shown.append(chip.name)
                 if chip.display == "text":
-                    shown.append(expected(chip, typed))
+                    shown.append(expect(chip, typed))
     return shown

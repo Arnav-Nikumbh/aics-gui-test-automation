@@ -11,6 +11,7 @@ change events from JavaFX arrive late and not for every change (probed 2026-12-1
 read may not be seen.
 """
 
+import re
 import time
 
 from pywinauto.uia_defines import IUIA
@@ -34,6 +35,30 @@ DISCONNECT_TIMEOUT = 10  # s: from pressing Disconnect to "Disconnected"
 ROW_MARGIN = 6  # px: a status bar control's middle lies within the link text's top and bottom, plus this
 FAST_POLL = 0.002  # s between status bar reads while watching
 FULL_READ_INTERVAL = 0.25  # s between full status bar reads while watching
+
+
+AUTO_BAUD_ORDER = (57600, 115200, 230400, 921600, 2000000, 460800)  # ConnectionService.AUTO_BAUD_ORDER
+SEARCH_STEP = re.compile(r"^Searching for device at (\d+) baud \((\d+) of (\d+)\)\.\.\.$")
+
+
+def baud_order(remembered):
+    """ConnectionService.baudOrder: the remembered baud rate first (if it is one of AUTO_BAUD_ORDER), then the
+    others in order."""
+    first = [remembered] if remembered in AUTO_BAUD_ORDER else []
+    return first + [baud for baud in AUTO_BAUD_ORDER if baud != remembered]
+
+
+def search_steps(changes):
+    """[(seconds, baud, step, total)] of the "Searching for device at <baud> baud (<step> of <total>)..." messages in
+    ``StatusBar.watch``'s changes, each step once (first seen)."""
+    steps, seen = [], set()
+    for seconds, texts, _ in changes:
+        for text in texts:
+            match = SEARCH_STEP.match(text)
+            if match and int(match.group(2)) not in seen:
+                seen.add(int(match.group(2)))
+                steps.append((seconds, int(match.group(1)), int(match.group(2)), int(match.group(3))))
+    return steps
 
 
 def is_link_text(text):
@@ -170,6 +195,38 @@ def port_list(window):
     if len(found) != 1:
         raise RuntimeError(f"{len(found)} port lists with the tooltip \"{PORT_TOOLTIP}\"")
     return found[0]
+
+
+def choose_port(window, entry, timeout=5):
+    """Pick ``entry`` (e.g. "COM10") in the port list: Expand, then SelectionItem Select on its ListItem (the open
+    list is a List of ListItems under the main window). Return the list's entries; raise if ``entry`` is not shown
+    selected afterwards."""
+    combo = port_list(window).control
+    before = {item.element_info.runtime_id for item in window.descendants(control_type="ListItem")}
+    bring_to_front(window)
+    combo.expand()
+    deadline = time.monotonic() + timeout
+    items = []
+    while not items and time.monotonic() < deadline:
+        items = [item for item in window.descendants(control_type="ListItem")
+                 if item.element_info.runtime_id not in before]
+        if not items:
+            time.sleep(0.1)
+    names = [item.element_info.name for item in items]
+    wanted = [item for item in items if item.element_info.name == entry]
+    if not wanted:
+        combo.collapse()
+        raise RuntimeError(f"\"{entry}\" is not in the port list {names}")
+    wanted[0].select()
+    time.sleep(0.2)
+    try:
+        combo.collapse()
+    except Exception:
+        pass
+    selected = value_of(port_list(window).control)
+    if selected != entry:
+        raise RuntimeError(f"The port list shows \"{selected}\" after choosing \"{entry}\"")
+    return names
 
 
 def press(window, name):

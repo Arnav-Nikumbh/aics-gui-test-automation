@@ -103,6 +103,14 @@ TEST_FILES = (
     "oct3_wmm_test.py",  # OCT-028 WMM Calculate and Save behind a recorder: 0x0075 never read, one write with the shown values on the button
     "oct3_urfr_test.py",  # OCT-029 URFR on OCT3-NS7700T: its 3D model, -90 Z Submit Yes, the matrix sent, Retrieve shows it (-1 / 0 / 1), stored
     "oct3_aiding_view_test.py",  # OCT-031 External Aiding Simulator on OCT3-NS7700T: six cards, no warnings, all sending 60 s, Stop
+    # Virtual port cases: AICS on COM10, the fake device (helpers/virtual_device.py) on COM11 of the com0com pair
+    "cancel_search_test.py",  # GEN-013 Cancel during the baud search: "Connection cancelled.", no further step, port closed
+    "device_not_detected_test.py",  # GEN-014 nothing answers: six baud steps in order, "Device not detected.", only identity reads
+    "port_in_use_test.py",  # GEN-015 COM10 held by another program: "Unable to open COM10 ...", no search, nothing sent
+    "raw_data_faults_test.py",  # GEN-039 garbage, good and bad-checksum NMEA in the stream: Raw Data lists each, bad values never shown
+    "diagnostics_leds_test.py",  # GEN-041 random status words through the fake device: every Diagnostics LED and text follows (OCT3 Dual antenna fix defect)
+    "aiding_frames_test.py",  # GEN-069 each aiding card alone and all six at once: exact frames every 0.5 s, none after Stop
+    "no_fix_question_test.py",  # GEN-073 Use current position without a GNSS fix: question, No / Yes, "The device sends no position"
 )
 
 

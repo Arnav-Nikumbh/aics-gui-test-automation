@@ -394,6 +394,17 @@ The next free id is **HW-089**.
   `chip_inputs` / `chip_states` / `set_chips` (a chip setting's toggles by mark order; GEN-059 keeps its own copy),
   `recorder.py` (2026-12-15, OCT-006: `Recorder` on 127.0.0.1:47001 forwarding to the
   simulator on `TARGET_PORT` 47002, one `Session` per client with every byte it sent; `frame_id`, `read_target`),
+  `virtual_device.py` (2026-12-15 evening, the Virtual port cases: `VirtualDevice` on COM11 between AICS on COM10 and
+  the simulator on 47002: `transform(frame)` per simulator frame (return b"" to drop it), `inject(bytes)`, `sent` =
+  every chunk AICS wrote with its arrival time (read every 20 ms), `app_frames()`, `app_open()` (DSR), `dropped_writes`;
+  `target_port=None` = a silent device that reads and answers nothing; `start_run(product, rate, transform, log)` ->
+  `VirtualRun` (`.window`, `.device`, `.close()`), `port_free`, `build_frame` / `with_field` / `check_byte` /
+  `frame_id`, `nmea_sentence(body, wrong=)`, `status_fields(product)` and `StatusRewriter` (status words, or bits
+  set / cleared, written into every frame that carries them, check byte recomputed)), `connection.choose_port` /
+  `baud_order` / `search_steps`, `preferences.last_baud(port)`, `log_files.connect_record(port, since)` (AICS's
+  "Connect on <port>: <STATUS> - <message>" line), `status_lights.check_tabs` (every tab's chips and LEDs against
+  `status_model`, moved from GEN-074; an expected frozenset accepts any of its colours), `status_model.live_expected` /
+  `disagreeing_repeats` (chips whose two source items give different colours for the same bits),
   `simulator.start_simulator(port=)` (runs SimulatorMain with `--port`), `views.content_elements` fix (2026-12-15: a
   view without a Pane or List, such as URFR, took the next window's list; now every non-glyph Text before a Close
   button ends the search), `view_catalog.py`
@@ -1012,8 +1023,10 @@ The next free id is **HW-089**.
     Test problems found and fixed: OCT-025 compared the typed "1.5" with the shown "1.500" (now `cm.text_of`);
     OCT-028 treated `Session.received` as bytes; GEN-065 lost an import in the move. The 13 files (the 11 and GEN-065 /
     GEN-068) through the runner from a terminal, 15:43-15:58: all pass except OCT-023 (open point 2, as alone).
-  - **Next, in this order:** run all 88 files from a terminal; ask the user for firmware test packages (GEN-076..079,
-    OCT-034..036). Raise with the user / testing lead: OCT open point 2 (SBAS alone, OCT-023) and 5 (OCT-025's
+  - **Next, in this order:** run all files from a terminal (the Virtual port cases are done, below); ask
+    the user for firmware test packages (GEN-076..079,
+    OCT-034..036). Raise with the user / testing lead: open point 15 (GEN-041, OCT3 Dual antenna fix colour), OCT open
+    point 2 (SBAS alone, OCT-023) and 5 (OCT-025's
     combined step), the GEN-009 size defect, the GEN-055 sequence rewrite (open point 8), OCT-019's internal names (OCT
     open point 1), the cut-off factory restore question (open point 10), open points 12-14 (restart hint on commands,
     MagCal "Waiting", Harmonisation error 6 and wording), the late Raw Data line (after Clear still 1-3.6 s on this PC),
@@ -1022,5 +1035,48 @@ The next free id is **HW-089**.
     the first log, %.2f radians in the CSV. **Blocked:** the firmware cases GEN-076..079 and OCT-034..036 need firmware
     test packages: building one needs the package password, which must not be used or copied; ask the user for test
     packages. Never press Update or Yes.
-  - **Cannot run here:** the Hardware cases (5 generic, 12 OCT: no device on this PC) and the Virtual port cases
-    (7: they need com0com, which is not installed; installing it needs the user's approval).
+  - **com0com installed on the user's PC (2026-12-15, the user said "yes install com0com"):** com0com 3.0.0.0, the
+    signed build from the project's SourceForge page (installers signed by "CyberCircuits"), in `C:\Program Files
+    (x86)\com0com`; pair CNCA0 = COM10 <-> CNCB0 = COM11 (`setupc install PortName=COM10 PortName=COM11`, as the v1
+    Frame_Work). The driver loaded with Memory integrity on (no security setting changed); bytes pass both ways at
+    57600; a second open of an open port fails with "Access is denied" (GEN-015); AICS's port list is "Device
+    simulator (127.0.0.1:47001)", "COM10", "COM11"; pyserial 3.5 is installed. Steps in SETUP_WINDOWS.md (item 8). The
+    Virtual port cases (GEN-013, 014, 015, 039, 041, 069, 073) can now be built here.
+  - **2026-12-15 (late evening, same PC, on main; the user said "Build them now"): the 7 Virtual port cases written,
+    run on the real app and registered (TEST_FILES now 95 files); six pass and are marked Automated (87 of 119), GEN-041
+    fails on a likely descriptor defect and stays No (Read me open point 15).** Each runs AICS on COM10 and the fake
+    device (`virtual_device.py`) on COM11; the simulator behind it on 47002 (OCT3-NS7700T).
+    - GEN-013 `tests/cancel_search_test.py` (7 checks), GEN-014 `tests/device_not_detected_test.py` (7), GEN-015
+      `tests/port_in_use_test.py` (5): silent device; facts under "Virtual port" below.
+    - GEN-039 `tests/raw_data_faults_test.py` (10): garbage before each NAV_PARA2, NAV_PARA1 replaced by a good AOATT
+      and a bad-checksum AOATT with impossible values (`FaultyStream`); Raw Data lines, NMEA counter, Velocity still
+      matching NAV_PARA2, Cockpit shows the good values within 1 s and never the bad ones. Angle unit forced to deg and
+      the saved value put back.
+    - GEN-041 `tests/diagnostics_leds_test.py`: 5 random word sets (seed printed) and set 1 again through
+      `StatusRewriter` at 5 Hz, every tab against the model (`check_tabs`, 336 LED reads); fails on the separate check
+      that no chip's two items disagree (OCT3 "Dual antenna fix"; write-up `defects/GEN-041_dual_antenna_fix_colour.md`).
+    - GEN-069 `tests/aiding_frames_test.py` (7): each aiding card alone 10 s, then all six; the frames AICS wrote, by
+      arrival time, against frames built from aiding_packets.json.
+    - GEN-073 `tests/no_fix_question_test.py` (8): fix bits cleared in every frame; Distance Calculator and WMM
+      calculator "Use current position" (mouse click): No / Yes, then NAV_PARA1 held back.
+    - Test problems found and fixed: GEN-014 hung at "(1 of 6)" with COM11 closed (now a silent device holds it);
+      GEN-039 read Cockpit values before their unit Texts and half-updated reads (each value now judged on its own,
+      such reads logged); GEN-041 first expected one colour for the timing-dependent chip. GEN-074 re-run after
+      `check_tabs` moved: pass.
+  - **Virtual port facts** (2026-12-15, com0com COM10 <-> COM11): a write to COM11 blocks (pyserial write timeout)
+    while COM10 is closed; COM11's DSR / CD / CTS are set exactly while COM10 is open (`app_open`); with COM11 closed,
+    AICS's first identity read on COM10 never returns and the search stays at "(1 of 6)". The search tries the port's
+    remembered baud first (registry `last/Baud`, value "/C/O/M10" = "115200" after a connect), then 57600, 115200,
+    230400, 921600, 2000000, 460800, one step about 0.7 s, each sending the identity read 0x00A1 twice 0.25 s apart;
+    nothing answering gives "Device not detected." after 4.4 s (PROBLEM, still shown 6 s later); Cancel (the Disconnect
+    button, named "Cancel" while searching) is checked before each baud: "Connection cancelled." 0.55 s after it; a
+    port held by another program gives "Unable to open COM10 (in use by another program or not present)" 0.1 s after
+    Connect, no search step. Through the fake device AICS connects in about 1.2 s ("OCT3-NS7700T detected at 115200
+    baud", port "COM10 · 115200"). Raw Data: discarded bytes "?? <hex>   [UNKNOWN_BYTES]" (a run up to the next 0x05
+    or "$"), a bad checksum "<sentence>   [checksum error]" and not decoded; the NMEA counter counts valid sentences
+    only; Lost bytes counts a full receive queue, not garbage; AOATT feeds the same att.roll / pitch / heading as
+    NAV_PARA1. Diagnostics: StatusRow.newestIndicator shows a chip's repeat item only when its word is strictly newer
+    in ms. Aiding: every packet every 0.5 s (intervals 0.47-0.53 s), exact bytes, also all six at once; nothing after
+    Stop. The no-fix question is an owned Alert ("No GNSS fix", Yes / No); the "no position" messages differ: Distance
+    "The device sends no position", WMM "The device sends no position.".
+  - **Cannot run here:** the Hardware cases (5 generic, 12 OCT: no device on this PC).

@@ -85,6 +85,18 @@ def diagnostic_entries():
     return entries
 
 
+def connect_record(port, since):
+    """(status, message) of the last "Connect on <port>: <STATUS> - <message>" line Session.finishConnect wrote to
+    the diagnostic log at or after ``since`` (a datetime; whole milliseconds), or None."""
+    prefix = f"Connect on {port}: "
+    found = None
+    for moment, _, text in diagnostic_entries():
+        if moment >= since.replace(microsecond=since.microsecond // 1000 * 1000) and text.startswith(prefix):
+            status, _, message = text[len(prefix):].partition(" - ")
+            found = (status, message)
+    return found
+
+
 def logging_record(log):
     """What LogRecorder wrote to the diagnostic log about the log file ``log``: {"started": time of "Logging started:
     <path>", "stopped": time of "<reason> File: <path>, <n> bytes.", "reason", "bytes"}; keys missing if not found."""

@@ -48,6 +48,24 @@ If the PC is already used to build or run AICS v2, steps 1 to 4 are probably don
    ```python
    AICS2_ROOT = r"C:\path\to\the\AICS folder"
    ```
+8. **Only for the Virtual port cases (GEN-013, 014, 015, 039, 041, 069, 073): install com0com** and make the port
+   pair COM10 <-> COM11 (as the v1 tests: AICS on COM10, the Python fake device on COM11). The tests also need
+   `pyserial` (`python -m pip install pyserial`).
+   1. Download `com0com-3.0.0.0-i386-and-x64-signed.zip` from the com0com project on SourceForge
+      (https://sourceforge.net/projects/com0com/files/com0com/3.0.0.0/) and unzip it. Its installers are signed by
+      "CyberCircuits".
+   2. Run `Setup_com0com_v3.0.0.0_W7_x64_signed.exe` as administrator (a silent install, `/S`, makes no port pair).
+   3. In an administrator PowerShell, in `C:\Program Files (x86)\com0com`:
+
+      ```powershell
+      .\setupc.exe install PortName=COM10 PortName=COM11
+      ```
+
+      If it says COM10 or COM11 is "already logged as in use" in the COM port database, it carries on and uses them
+      anyway. Check with `.\setupc.exe list` (CNCA0 PortName=COM10, CNCB0 PortName=COM11); Device Manager shows
+      "com0com - serial port emulator CNCA0 (COM10)" and "... CNCB0 (COM11)" without a warning sign, and AICS's port
+      list shows COM10 and COM11 after the simulator. On the user's PC (Windows 11, Memory integrity on) the driver
+      loaded without changing any security setting (2026-12-15).
 
 ## 2. Each run
 

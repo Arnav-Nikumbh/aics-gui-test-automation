@@ -44,7 +44,7 @@ from Frame_Work_AICS2.helpers.checks import report_checks
 from Frame_Work_AICS2.helpers.launch_app import close_app, launch_app
 from Frame_Work_AICS2.helpers.main_window import wait_for_start_screen
 from Frame_Work_AICS2.helpers.scenario_runner import Row, summarize, write_rows
-from Frame_Work_AICS2.helpers.status_lights import light_of
+from Frame_Work_AICS2.helpers.status_lights import light_of, tab_contents
 from Frame_Work_AICS2.helpers.status_model import ProductStatus, consistent_words, expected, expected_texts
 from Frame_Work_AICS2.helpers.ui_find import (
     bring_to_front, find, labels, scroll_into_view, snapshot, wait_until,
@@ -99,18 +99,6 @@ def word_inputs(window):
 def inside(rect, outer):
     return (outer.left <= rect.left and rect.right <= outer.right
             and outer.top <= rect.top and rect.bottom <= outer.bottom)
-
-
-def tab_contents(tab_control):
-    """(name, control) of the labels of the selected tab's content (not the tab headers)."""
-    seen = snapshot(tab_control)
-    headers = [item.control.rectangle() for item in find(seen, control_type="TabItem")]
-    inside = []
-    for name, control in labels(seen):
-        middle = control.rectangle().mid_point()
-        if not any(rect.left <= middle.x <= rect.right and rect.top <= middle.y <= rect.bottom for rect in headers):
-            inside.append((name, control))
-    return inside
 
 
 def read_tabs(window, status, typed, log):

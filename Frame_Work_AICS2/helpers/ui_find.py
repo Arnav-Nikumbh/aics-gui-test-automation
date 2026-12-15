@@ -10,6 +10,9 @@ from dataclasses import dataclass
 
 from comtypes import COMError
 from pywinauto import Desktop
+from pywinauto.controls.uiawrapper import UIAWrapper
+from pywinauto.uia_defines import IUIA
+from pywinauto.uia_element_info import UIAElementInfo
 
 LIST_OPEN_TIMEOUT = 3  # s: a drop-down list showing its entries after expand()
 MENU_OPEN_TIMEOUT = 3  # s: a menu showing its items after its button is pressed
@@ -94,6 +97,42 @@ def retry_if_gone(read):
             if not is_gone_error(error) or attempt == GONE_RETRIES - 1:
                 raise
             time.sleep(POLL_INTERVAL)
+
+
+def button_with_tooltip(window, tooltip):
+    """The one Button of ``window`` whose tooltip is ``tooltip`` (a pywinauto wrapper), found with one UIA search:
+    much faster than ``snapshot`` when the window holds many controls (2026-12-14: with Raw Data's 1000 lines a
+    snapshot took tens of seconds)."""
+    uia = IUIA()
+    dll, iuia = uia.UIA_dll, uia.iuia
+    condition = iuia.CreateAndCondition(
+        iuia.CreatePropertyCondition(dll.UIA_ControlTypePropertyId, dll.UIA_ButtonControlTypeId),
+        iuia.CreatePropertyCondition(dll.UIA_HelpTextPropertyId, tooltip))
+    found = retry_if_gone(lambda: iuia.ElementFromHandle(window.handle).FindAll(dll.TreeScope_Descendants, condition))
+    if found.Length != 1:
+        raise RuntimeError(f"{found.Length} buttons with the tooltip \"{tooltip}\"")
+    return UIAWrapper(UIAElementInfo(found.GetElement(0)))
+
+
+def buttons_with_tooltips(window, tooltips):
+    """{tooltip: the one Button with that tooltip (a pywinauto wrapper)} for several tooltips, from one cached UIA
+    search of the window's Buttons (each search takes about 2 s while Logging & CSV Export shows its first state)."""
+    uia = IUIA()
+    dll, iuia = uia.UIA_dll, uia.iuia
+    cache = iuia.CreateCacheRequest()
+    cache.AddProperty(dll.UIA_HelpTextPropertyId)
+    condition = iuia.CreatePropertyCondition(dll.UIA_ControlTypePropertyId, dll.UIA_ButtonControlTypeId)
+    found = retry_if_gone(lambda: iuia.ElementFromHandle(window.handle).FindAllBuildCache(
+        dll.TreeScope_Descendants, condition, cache))
+    by_tooltip = {}
+    for index in range(found.Length):
+        element = found.GetElement(index)
+        if element.CachedHelpText in tooltips:
+            by_tooltip.setdefault(element.CachedHelpText, []).append(element)
+    wrong = {tooltip: len(by_tooltip.get(tooltip, [])) for tooltip in tooltips if len(by_tooltip.get(tooltip, [])) != 1}
+    if wrong:
+        raise RuntimeError("buttons per tooltip: " + "; ".join(f"\"{tip}\": {count}" for tip, count in wrong.items()))
+    return {tooltip: UIAWrapper(UIAElementInfo(by_tooltip[tooltip][0])) for tooltip in tooltips}
 
 
 def snapshot(window):

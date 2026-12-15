@@ -44,6 +44,24 @@ TEST_FILES = (
     "altitude_view_test.py",  # GEN-027 ALTITUDE (ELLIPSOID) = 5 NAV_PARA1 lines, m 2 decimals
     "position_view_test.py",  # GEN-028 Latitude/Longitude/Altitude = NAV_PARA1, Fix type/Fix = GPS_PARA status; Recenter clears the track
     "map_view_test.py",  # GEN-029 Map cards = NAV_PARA1 / GPS_PARA; OSM credit; online switch off: "Showing saved map only", still working
+    "gnss_view_test.py",  # GEN-030 GNSS STATUS / POSITION / DOP = 5 GPS_PARA lines on OCT3-NS7700T, then PLX3-N with VDOP / ACCURACY / GNSS VELOCITY = EXTD_GPS_PARA; absent items
+    "ecef_quaternion_view_test.py",  # GEN-031 QUATERNION Q0-Q3 (no unit) and ECEF POSITION X/Y/Z (m) = 5 NAV_PARA2 lines, 4 decimals
+    "imu_view_test.py",  # GEN-032 RATE / ACCELERATION / MAGNETIC FIELD / EULER RATE / ENVIRONMENT = 5 SENS_PARA lines, units and decimals per card
+    "pure_inertial_view_test.py",  # GEN-033 POSITION / VELOCITY / ATTITUDE = 5 PURE_INS lines, 2 decimals
+    "cross_view_consistency_test.py",  # GEN-035 Cockpit HEADING = Heading HEADING, Altitude = Position altitude, on 5 frames (one sample per frame)
+    "no_data_test.py",  # GEN-036 "No data" without units before the first frame at 1 Hz, numbers after; simulator stopped: "Connection lost", Velocity closed
+    "raw_data_binary_test.py",  # GEN-037 Raw Data at 5 Hz: hex format, whole frames, every output message in every period, Frames 25/s, NMEA / lost / not shown 0
+    "raw_data_controls_test.py",  # GEN-038 Raw Data at 50 Hz: Pause keeps the list still, queued lines after release, Clear, at most 1000 lines, newest last
+    "diagnostics_layout_test.py",  # GEN-040 Diagnostics per product: three tabs, FILTER SOURCE lines, every card / chip / text as the status-word model, no "No data"
+    "log_start_stop_test.py",  # GEN-042 Start Log / Stop Log: card states, "Logging in <serial>_<time>.log", Elapsed / Size / REC rising, the file with the size shown
+    "log_content_test.py",  # GEN-043 10 s log at 5 Hz: whole frames only, every streamed message 5 x logged s, stamps 0.2 s apart, = Raw Data's lines byte for byte
+    "log_name_clash_test.py",  # GEN-045 two logs started in the same second: "_2" name, both whole and their own size, both convert
+    "disconnect_while_logging_test.py",  # GEN-046 Disconnect while logging: "Logging stopped: the device was disconnected.", view open, file closed, converts
+    "exit_while_logging_test.py",  # GEN-047 exit with OK while logging: java ends, whole frames, "the application was closed" with the size, converts in a new session
+    "csv_export_test.py",  # GEN-048 CSV export: product from the name, "Saved <name>.csv (<n> rows).", 60 columns, every value = the Python copy of the conversion
+    "csv_angle_unit_test.py",  # GEN-049 CSV in radians: "radians" headers, angle values = degrees in radians to the shown digits, other columns unchanged
+    "csv_unknown_product_test.py",  # GEN-050 test.log: "does not tell the product", product list, Convert disabled until chosen, the same CSV as the original
+    "csv_bad_input_test.py",  # GEN-051 empty and random-bytes logs give header-only CSVs; a 64 MB log cancelled halfway leaves no .csv / .csv.part
 )
 
 

@@ -16,10 +16,13 @@ import time
 from pywinauto.uia_defines import IUIA
 
 from Frame_Work_AICS2.helpers.simulator import SIMULATOR_ENTRY
-from Frame_Work_AICS2.helpers.ui_find import bring_to_front, find, is_glyph, retry_if_gone, snapshot, value_of
+from Frame_Work_AICS2.helpers.ui_find import (
+    bring_to_front, button_with_tooltip, find, is_glyph, retry_if_gone, snapshot, value_of,
+)
 from Frame_Work_AICS2.helpers.view_catalog import SECTIONS, VIEW_TITLES
 
 PORT_TOOLTIP = "Serial port the device is connected to."
+DISCONNECT_TOOLTIP = "Close the connection, or stop a search in progress."  # the "Disconnect" / "Cancel" button
 SEARCH_TOOLTIP = "Searching for the device at each baud rate."
 SEPARATOR = " · "
 DISCONNECTED = "Disconnected"
@@ -199,6 +202,14 @@ def disconnect(window, timeout=DISCONNECT_TIMEOUT, bar=None):
     """Press "Disconnect" and watch the status bar until "Disconnected"; return (seconds or None, changes)."""
     bar = bar or StatusBar(window)
     press(window, "Disconnect")
+    return bar.watch(lambda texts: DISCONNECTED in texts, timeout)
+
+
+def disconnect_fast(window, timeout=DISCONNECT_TIMEOUT, bar=None):
+    """``disconnect`` with the button found by its tooltip in one UIA search instead of a snapshot (which takes
+    seconds while Logging & CSV Export or a long Raw Data list is open)."""
+    bar = bar or StatusBar(window)
+    button_with_tooltip(window, DISCONNECT_TOOLTIP).invoke()
     return bar.watch(lambda texts: DISCONNECTED in texts, timeout)
 
 

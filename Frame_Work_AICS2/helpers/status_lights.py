@@ -8,6 +8,8 @@ front and the chip on screen (not scrolled away or covered).
 
 from PIL import ImageGrab
 
+from Frame_Work_AICS2.helpers.ui_find import find, labels, snapshot
+
 LED_COLOURS = {
     "ok": ((0x34, 0xD3, 0x99), (0x15, 0x80, 0x3D)),
     "caution": ((0xFB, 0xBF, 0x24), (0xB4, 0x53, 0x09)),
@@ -36,3 +38,16 @@ def light_of(label_control):
             counts[best[1]] += 1
     winner = max(counts, key=counts.get)
     return (winner if counts[winner] else None), counts
+
+
+def tab_contents(tab_control):
+    """(name, control) of the labels of a status panel's selected tab (each label once, tab headers left out), in tree
+    order: card titles, sub-group names, chip names and text chips' values (StatusPanel; moved from GEN-074)."""
+    seen = snapshot(tab_control)
+    headers = [item.control.rectangle() for item in find(seen, control_type="TabItem")]
+    inside = []
+    for name, control in labels(seen):
+        middle = control.rectangle().mid_point()
+        if not any(rect.left <= middle.x <= rect.right and rect.top <= middle.y <= rect.bottom for rect in headers):
+            inside.append((name, control))
+    return inside

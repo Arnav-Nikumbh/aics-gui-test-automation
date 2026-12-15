@@ -57,6 +57,49 @@ def window_texts(window):
     return [name for name, _, is_button in _texts_and_buttons(window) if not is_button and name and not is_glyph(name)]
 
 
+def content_elements(window):
+    """{view title: UIA element of the view window's content}: the first Pane (a live view's ScrollPane) or List (Raw
+    Data's lines) after the window's "Close this view." button, as ``layout`` reads it. Reading only these is much
+    faster than the whole window (2026-12-14, GNSS + Raw Data tiled: 0.18 s + 0.02 s against 0.73 s a read)."""
+    uia = IUIA()
+    dll, iuia = uia.UIA_dll, uia.iuia
+    cache = iuia.CreateCacheRequest()
+    for prop in (dll.UIA_NamePropertyId, dll.UIA_HelpTextPropertyId, dll.UIA_ControlTypePropertyId):
+        cache.AddProperty(prop)
+    kinds = [iuia.CreatePropertyCondition(dll.UIA_ControlTypePropertyId, kind) for kind in (
+        dll.UIA_TextControlTypeId, dll.UIA_ButtonControlTypeId, dll.UIA_PaneControlTypeId, dll.UIA_ListControlTypeId)]
+    condition = iuia.CreateOrCondition(iuia.CreateOrCondition(kinds[0], kinds[1]),
+                                       iuia.CreateOrCondition(kinds[2], kinds[3]))
+
+    def read():
+        found = iuia.ElementFromHandle(window.handle).FindAllBuildCache(dll.TreeScope_Descendants, condition, cache)
+        contents, title, waiting = {}, None, None
+        for index in range(found.Length):
+            element = found.GetElement(index)
+            kind, name = element.CachedControlType, element.CachedName or ""
+            if kind == dll.UIA_TextControlTypeId and name and not is_glyph(name) and waiting is None:
+                title = name
+            elif kind == dll.UIA_ButtonControlTypeId and element.CachedHelpText == CLOSE_TOOLTIP:
+                waiting = title
+            elif kind in (dll.UIA_PaneControlTypeId, dll.UIA_ListControlTypeId) and waiting is not None:
+                contents[waiting] = element
+                waiting = title = None
+        return contents
+    return retry_if_gone(read)
+
+
+def element_texts(element):
+    """Names of every Text inside ``element`` that is not an icon, in tree order (one cached UIA call)."""
+    uia = IUIA()
+    dll, iuia = uia.UIA_dll, uia.iuia
+    cache = iuia.CreateCacheRequest()
+    cache.AddProperty(dll.UIA_NamePropertyId)
+    condition = iuia.CreatePropertyCondition(dll.UIA_ControlTypePropertyId, dll.UIA_TextControlTypeId)
+    found = element.FindAllBuildCache(dll.TreeScope_Descendants, condition, cache)
+    names = (found.GetElement(index).CachedName for index in range(found.Length))
+    return [name for name in names if name and not is_glyph(name)]
+
+
 def view_window_titles(window):
     """Titles of the open view windows, in tree order: for each "Close this view." button, the last text before it in
     the tree that is not an icon. A view window's title bar is, in tree order, title, view icon, Minimise, Maximise,

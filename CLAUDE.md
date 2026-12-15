@@ -329,19 +329,46 @@ The next free id is **HW-089**.
   SIDEBAR_COLLAPSED, ANGLE_UNIT), `live_values.py` (2026-12-11: `read_values` / `value_and_unit` (a live view's
   caption, value, unit in tree order), `decimals_of`, `wait_for_change`), `binary_frames.py` (2026-12-11: Raw Data
   lines to bytes, `frame_problems` (header, length, check byte), `message_definitions(product)` from the loaded
-  descriptors, `decode` as TelemetryDecoder: raw x scale + offset, rad to degrees, g, knots), `raw_data.py`
-  (2026-12-11: `frame_count` / `frames_rising` of the counter line, moved from GEN-019), `views.layout` (2026-12-11:
+  descriptors, `decode` as TelemetryDecoder: raw x scale + offset, rad to degrees, g, knots; 2026-12-14:
+  `frame_time`, a frame's time.utcSec + time.micro; later 2026-12-14: `DEV_INFO`, `streamed_messages(product)` (the
+  definitions minus DEV_INFO 0xA2A6, which the simulator does not stream), `line_time(line, definitions)` (a whole
+  frame's stamp, else None)), `raw_data.py`
+  (2026-12-11: `frame_count` / `frames_rising` of the counter line, moved from GEN-019; 2026-12-14: `clear_lines`,
+  the "Clear" button; later 2026-12-14: `clear_button` / `pause_button` (found with `ui_find.button_with_tooltip`, a
+  direct UIA FindAll: a pywinauto snapshot with 1000 lines listed takes tens of seconds), `is_paused` / `set_paused`
+  (Toggle pattern), `list_element` / `list_lines` (every ListItem's Name in one cached read), `CounterLine` (finds
+  the counter Text once, `.read()` -> frames / nmea / lost / "not shown"), `MAX_LINES`, `COUNTER_LINE`),
+  `views.content_elements` / `element_texts` (2026-12-14: the UIA element of each view
+  window's content, its first Pane or List, and a cached read of only its Texts), `views.layout` (2026-12-11:
   sidebar rectangle and each view window's title, Maximise tooltip, Close button and content rectangle: its first
   Pane, or Raw Data's List), `views.window_button`, `choose_in_windows_menu`, `display_scale` (DPI / 96),
   `overlap`, `visible_parts`; `main_window.angle_unit_buttons` / `selected_angle_units` (Toggle pattern) /
   `press_angle_unit`, `view_vs_raw.py` (2026-12-14: the live-view-against-Raw-Data flow: `Spec` (case, view,
   `Field`s, saved settings, `prepare`, `extra`) and `run(spec)`; `number` / `status_text` fields, `position_fields`;
-  `watch` with the history rule, `frame_checks`, `open_side_by_side`), `device_link.py` (2026-12-14: read / write a
-  property of the simulator directly while AICS is not connected), `preferences.ONLINE_MAP`, `view_catalog.py`
+  `watch` with the history rule, `frame_checks`, `open_side_by_side` (= `open_tiled(window, titles, log)`, which
+  opens and tiles any views, GEN-035); later 2026-12-14: a `Field` can name its
+  sensor card (`card`, upper case; `label` = "RATE X") for repeated captions, unit `NO_UNIT` for values without one
+  (Q0-Q3, PDOP...), `Reader` (reads only the view's content and Raw Data's list, the whole window as a fallback),
+  each watch presses Raw Data's "Clear" first and skips lines stamped before it began, logs the read rate;
+  `switch_product` for an `extra` that checks a second product), `device_link.py` (2026-12-14: read / write a
+  property of the simulator directly while AICS is not connected), `preferences.ONLINE_MAP`, `logging_view.py`
+  (2026-12-14, GEN-042..051: `LoggingView(window, log)` opens Logging & CSV Export and finds its content and the five
+  buttons by tooltip once; `.read()` -> both cards' values by caption (Status, File, Folder, Elapsed, Size, "log
+  message", Log file, Product, Progress, "csv message"), `.enabled()`, `.wait(condition, timeout)`; `record`
+  (Start, wait, Stop), `choose_log` (Choose... with the mouse + the native dialog), `convert` (Convert, read until the
+  end message, optional Cancel at a percent, 1 s of settle reads), `choose_product` / `product_lists` (the ChoiceBox),
+  `converted_checks` (the card's "Saved ..." and the CSV against the Python copy), `cut_texts`; LogRecorder /
+  CsvExportCard texts), `log_files.py` (logs folder from the registry's Documents, `split_frames` as StreamSplitter,
+  `expected_csv` = a Python copy of LogToCsv / CsvRow, `compare_csv`, `read_csv`, `diagnostic_entries` /
+  `logging_record` (AICS's diagnostic log), `test_folder(case)` = `AICS2 TEST REPORT/Logs/<case>` (git-ignored),
+  `remove_outputs`), `file_dialog.py` (the native Open dialog by Win32, as v1), `connection.disconnect_fast`,
+  `ui_find.buttons_with_tooltips`, `status_lights.tab_contents` (moved from GEN-074), `binary_frames.decode` now adds
+  nav.speed as TelemetryDecoder, `view_catalog.py`
   (the 22 views, 6 sidebar sections and `NO_DEVICE_VIEWS`), `checks.py`
   (`report_checks`, as in v1), `scenario_runner.py` (`Row`, `write_rows`, `summarize`, as in v1), `report_helper.py`
   (v1 copy writing to `AICS2 TEST REPORT/test_results.json`). Added 2026-12-10 (afternoon): `ui_find.labels`
-  (shown labels once each), `is_glyph`, `scroll_pane_of`, `scroll_into_view`; `views.py` (`open_view`,
+  (shown labels once each), `is_glyph`, `scroll_pane_of`, `scroll_into_view` (2026-12-14: `button_with_tooltip`,
+  the one Button with that HelpText by a direct UIA FindAll); `views.py` (`open_view`,
   `view_window_titles`, `window_texts`, `close_all_views`, view window tooltips and timeouts); `build_files.py`
   (descriptor files from the aics-core jar AICS runs from: `products()`, `descriptor_versions()`, `common()`);
   `status_model.py` (Python copy of the status-word merge, decode and card layout rules) and `status_lights.py`
@@ -408,6 +435,8 @@ The next free id is **HW-089**.
     after 12 s), against 0.1 s with any other view, although the view itself shows in about 0.1 s. Likely GUI defect
     (not confirmed; possibly its every-frame refresh, `ScreenRefresh.attach` in `LoggingView.java`). A time limit
     that includes reads of that view must allow for it (GEN-002 uses 15 s for the views that need no device).
+    2026-12-14: only until the first Start Log of the session; afterwards reads are fast (see "Logging and CSV
+    export").
   - **Version:** the window title is "Aeron INS Connect Suite 2.0.0-M1" and the copy run has `AppInfo.VERSION =
     "2.0.0-M1"`, so `EXPECTED_VERSION` is unchanged.
   - **Labels twice, not always the same rectangle:** a padded label's child `Text` can have a different rectangle
@@ -516,6 +545,69 @@ The next free id is **HW-089**.
   0-360 whatever the setting. Position: the track scale text ("200 m") drops to "5 m" or "20 m" within 0.25 s of
   Recenter. Map: credit "© OpenStreetMap contributors"; the online switch (icon-only ToggleButton, UIA Toggle works,
   tooltip says its state) off shows "Showing saved map only" and saves onlineMap "false" (value "online/Map").
+- **Sensor-card views** (GEN-030..033, 2026-12-14): GNSS, ECEF & Quaternion, IMU and Pure Inertial are cards
+  (LivePage.cards): in tree order the card title (upper case, twice) then its rows. Captions repeat between cards (X,
+  Y, Z; Roll / Pitch), so a value is looked up after its card title. A value without a unit (Q0-Q3, PDOP / HDOP /
+  VDOP / GDOP) has an empty unit Label, which is not in `window_texts` (empty names are left out). A product shows
+  only what it sends: OCT3-NS7700T GNSS has STATUS Fix type, Satellites ("14"), Fix, Dual antenna fix (no
+  Corrections / Jamming / Spoofing), no VDOP / ACCURACY / GNSS VELOCITY (no EXTD_GPS_PARA); PLX3-N has Corrections,
+  Jamming ("Not detected"), Spoofing instead of Dual antenna fix, plus EXTD_GPS_PARA's VDOP, ACCURACY and GNSS
+  VELOCITY. Fix type text: "GNSS FIX" on OCT3-NS7700T, "GNSS fix" on PLX3-N (descriptor texts). Units on
+  OCT3-NS7700T: SENS_PARA sends deg/s, m/s² and mGauss already (shown "°/s", "m/s²", "mG"); PURE_INS attitude in rad
+  (shown in degrees). All four views matched every frame exactly.
+- **UIA read speed and Raw Data's old lines** (2026-12-14, this test PC): one cached read of the whole main window
+  (`window_texts`) took 0.5-0.6 s with IMU + Raw Data tiled and 0.9-1.3 s with GNSS + Raw Data (the same on a
+  second try; reading only Text names saved little). At 1 Hz that misses frames: GEN-030 failed with reads 1.5 s
+  apart. A read of only the view's content Pane took 0.16-0.18 s and of Raw Data's List 0.02 s, so the watch reads
+  only those (`Reader`): reads then came 0.25-0.4 s apart. The rest of the window (sidebar, top bar, status bar)
+  costs most of a whole-window read. Raw Data's virtualised List (1000 lines) also exposed lines from 3-10 s before
+  a watch, mostly in the first 3 s after Tile, 2-4 per run; EXTD_GPS_PARA has no time stamp, so such lines failed
+  GEN-030 until each watch pressed "Clear" first. The simulator stamps frames with the PC clock
+  (SimulatedMotion), which the watch uses to skip any older line. After Clear, a line is still sometimes read 1-3.6
+  s after the view showed its values (the known late-line observation; the history rule counts it).
+- **Raw Data list, Pause and Clear** (GEN-037 / GEN-038, 2026-12-14): UIA lists **every** ListItem of the list in
+  order, oldest first (321 in 0.17 s, 1000 in 0.6-1.8 s with one cached FindAll); a read while lines are being added
+  can return a line out of place, so a test reads the whole list with Pause pressed. Pause is a ToggleButton
+  ("Stop scrolling so a line can be read. New data is still counted."): while pressed the list does not change at
+  all and the counter line keeps counting; on release every line received meanwhile is added (RawFeed keeps up to
+  2000 pending lines, older ones count as "Lines not shown"). Clear ("Remove all lines from the list.") empties the
+  list at once and leaves the counters. The list keeps the newest 1000 lines (MAX_LINES). The first line listed after
+  a connect can be the 0x0064 reply ("05 05 05 05 00 09 00 64 01 6C"). The simulator streams every message of the
+  descriptor **except DEV_INFO 0xA2A6** (the identity reply), all of one period with the same PC-clock stamp; for
+  OCT3-NS7700T that is A2A2, A2A3, A2A4, A2A7, AAA1. The workbook's GEN-037 lists 0xA2A6 too (Read me open point 5).
+- **"No data" after connecting and link loss** (GEN-036, 2026-12-14): AICS attaches its telemetry listener only when
+  the connect completes (Session.finishConnect), and the simulator starts its stream when it accepts the link, so at
+  1 Hz the values show "No data" (unit Label hidden, so not in the tree) from the rebuild (0.3-0.5 s after Connect)
+  to the next frame (about 1.1 s after Connect). A view opened before connecting is rebuilt in place; its content
+  Pane is found again after the rebuild (a read of only the Buttons and Panes, then the first Pane after "Close this
+  view.", takes about 0.06 s, against up to 1.25 s for a whole-window read during the rebuild, which missed the
+  "No data" moment). After a rebuild the value can be read before its unit Text appears. Stopping the simulator
+  (process killed) shows "Connection lost: Connection reset" and "Disconnected" within 2 s and closes the device views;
+  it is a problem message, still shown 6 s later.
+- **Logging and CSV export** (GEN-042..051, 2026-12-14): until the first Start Log of an AICS session every UIA call
+  with Logging & CSV Export open is slow (finding its content 12-17 s, a read 2-3 s, a status bar read 3 s, an Invoke
+  2.4 s, also with no device); from the first Start Log on 0.05-0.15 s, also after Stop and Disconnect. Likely AICS
+  performance defect (not confirmed). AICS starts the log at the end of that slow Invoke; the file is
+  `<serial>_<dd-MM-yyyy-HH-mm-ss>.log` in `<Documents>\Aeron INS Connect Suite\Logs` (Documents from the registry
+  "Shell Folders"\Personal), "_2" for a second log in the same second. AICS's diagnostic log
+  (`Documents\Aeron INS Connect Suite\Diagnostics\aics_diagnostic_0.log`, "yyyy-MM-dd HH:mm:ss.SSS LEVEL text") has
+  "Logging started: <path>" and "<reason> File: <path>, <n> bytes." (reasons "Logging stopped.", "...: the device was
+  disconnected.", "...: the application was closed."), which tests use for the logged time and size. A 5 Hz log holds
+  only whole frames, exactly Raw Data's lines. Status bar pill while recording: "REC hh:mm:ss" (lags Elapsed by up to
+  1 s). Choose... opens a native "Choose a log file" dialog (Win32 #32770, click with the mouse); a name whose first 5
+  characters are a serial prefix gives "<product> (from the file name)", otherwise "The file name does not tell the
+  product: choose it." and a ChoiceBox (UIA ComboBox, no tooltip; Expand opens it, its products are MenuItems or
+  ListItems under the main window, Invoke picks one). While it is shown the card shows "Choos..." and "Progr..." cut
+  off (open point 7). The CSV (`<name>.csv` next to the log, UTF-8, LF, written as `.csv.part` and renamed) matched a
+  Python copy of LogToCsv / CsvRow cell for cell (`log_files.expected_csv`); OCT3-NS7700T's Fix / Fix Type / Number
+  Of Satellite are always 0 (open point 6); in radians the attitude columns keep %.2f. Conversion runs at about 10
+  MB/s; a 10 s log takes under 0.1 s, so "Converting..." / "N %" show only on large logs (GEN-051, 64 MB); the percent
+  label is empty for a 0-byte log and after Cancel. Each label of the cards is two Texts; when a label is cut off, its
+  inner Text is the cut form ("Progress", "Progr...").
+- **Diagnostics** (GEN-040, 2026-12-14): the same StatusPanel as the Health Byte Decoder; with the simulator's
+  constant words (insStatus 0x40410481, hwStatus 0x00030000, gpsStatus 0x00050C0E, alignStatus 0x0000007F) every tab of
+  all 5 products matched `status_model` label for label. OCT2-NS7300D-01A's OTHER card (healthIMU / IO / NAV, 35
+  LEDs) never gets data on a binary link (ascii-only words).
 - **Display scale and view window geometry** (GEN-007 / GEN-008): the team PC runs at 125 % (DPI 120): screen px =
   1.25 x JavaFX px (the 248 px sidebar is 310 px). View windows are not UIA elements: `views.layout` sees one
   through its title bar and its content. The work area is right of the sidebar and as high as it ((310, 106) to
@@ -672,11 +764,70 @@ The next free id is **HW-089**.
       test problem: the history only kept the first time a value was shown). Fixed: first and last times are kept;
       a value still on screen at the line's read counts as 0 s. The six together through the runner (11:17-11:19):
       all pass; GEN-026 saw the late Raw Data line once (NAV_PARA1 and NAV_PARA2 read 1.00 s after Velocity moved on).
-  - **Next, in this order:** run all files together once (`tools/run_tests.py`, 29 files, about 30 min) before the
-    next demo; then GEN-030..033 (GNSS, ECEF & Quaternion, IMU, Pure Inertial: a `Spec` each in `view_vs_raw.py`
-    style; GNSS card captions repeat, so `value_and_unit` needs the card title first), GEN-035 / 036, Raw Data
-    itself (GEN-037 / 038), and Configuration (GEN-052+, OCT-012+). Raise with the user / testing lead: the
-    GEN-009 size defect, the late Raw Data line, the "No data" flash at 1 Hz. **Blocked:** GEN-076 (Firmware Update: "choose a valid package") needs a firmware
+  - **2026-12-14 (later, a second test PC: the user's Windows PC, set up per SETUP_WINDOWS.md; OCT-001 passed
+    there first): GEN-030..033 written, run on the real app and registered; all pass and are marked Automated (32 of
+    119).** Branch `tests/gen-030-033-live-views`.
+    - GEN-030 `tests/gnss_view_test.py` (10 checks): STATUS (status items from the descriptor), POSITION and
+      DILUTION OF PRECISION against 5 GPS_PARA lines on OCT3-NS7700T, the items / cards it lacks absent; then
+      `switch_product` to PLX3-N: the same plus VDOP, ACCURACY and GNSS VELOCITY against 5 EXTD_GPS_PARA lines,
+      Dual antenna fix absent.
+    - GEN-031 `tests/ecef_quaternion_view_test.py` (3 checks): Q0-Q3 (no unit) and ECEF X/Y/Z (m), 4 decimals.
+    - GEN-032 `tests/imu_view_test.py` (3 checks): the 16 values of the five cards against SENS_PARA.
+    - GEN-033 `tests/pure_inertial_view_test.py` (3 checks): POSITION, VELOCITY, ATTITUDE against PURE_INS.
+    - Test problems found and fixed in `view_vs_raw.py` (facts above): old Raw Data lines read late (GEN-031's
+      first run failed on one; GEN-030 on old EXTD_GPS_PARA lines): each watch presses "Clear" and skips lines
+      stamped before it; whole-window reads 0.5-1.3 s apart on this PC (GEN-030 failed with reads 1.5 s apart):
+      `Reader` reads only the view's content and Raw Data's list (0.14-0.42 s apart). GEN-031 / 032 / 033 passed
+      before the Reader too.
+    - All ten live-view files through the runner after these changes (16:00-16:10): all pass except GEN-029, whose
+      Map did not open: AICS threw "UncheckedIOException: Unable to establish loopback connection" (Java's
+      HttpClient for map tiles could not open its Unix-domain-socket pipe) because the app was started from the
+      agent's sandboxed shell. Run from a Terminal tab (outside the sandbox) GEN-029 passed 8/8 (16:13). **Run
+      GEN-029 (anything that opens Map) from a terminal, not from a sandboxed agent shell.** Not an AICS defect.
+  - **2026-12-14 (evening, same PC and branch): GEN-035..038 written, run on the real app and registered; all pass
+    (each at least twice, the last runs 16:46-16:54 through the runner) and are marked Automated (36 of 119).** No
+    AICS defect found.
+    - GEN-035 `tests/cross_view_consistency_test.py` (4 checks): Cockpit, Heading, Altitude, Position tiled
+      (`open_tiled`); a sample of the four contents counts as one frame when the Cockpit reads the same before and
+      after; on 5 frames Cockpit HEADING = Heading HEADING and ALTITUDE (ELLIPSOID) = Altitude (ellipsoid), value and
+      unit. 11 samples in 4.3 s, 4 skipped.
+    - GEN-036 `tests/no_data_test.py` (6 checks): facts above; "No data" flashes between frames are logged, not
+      failed (none seen in these runs).
+    - GEN-037 `tests/raw_data_binary_test.py` (8 checks): 5 Hz, Clear, 10 s: format, whole frames, every streamed
+      message, nothing else, one line of each message per period (stamps 0.2 s apart), Frames 25 a second ±10 %,
+      NMEA / Lost bytes / Lines not shown 0. 255 lines, 51 of each message.
+    - GEN-038 `tests/raw_data_controls_test.py` (9 checks): 50 Hz: Clear, then Pause for 3 s (list unchanged,
+      Frames rising), release (the lines after the last one shown before the pause, by their stamps, = 250 x the
+      pause ±10: 755 against 759), Clear (empty at once, counters kept), full at 1000 lines (oldest dropped, newest
+      last), Lines not shown 0, and a setup check that the simulator ran at 50 Hz for at most 60 s (21-27 s).
+    - Test problems found and fixed: GEN-038's first run passed but streamed 108 s at 50 Hz (pywinauto snapshots to
+      find Pause / Clear with 1000 lines listed: now `button_with_tooltip`); a later run failed "oldest dropped",
+      because the paused reads of 1000 lines (0.8-1.8 s each) let the pause end early and the check compared one
+      line: the test now clears before pausing, waits out the full 3 s, and checks the oldest line's stamp.
+      GEN-036 counted a half-updated read (NAV_PARA2's new Vel X/Y/Z with NAV_PARA1's old values) as a frame: a
+      frame now counts once two reads in a row agree.
+  - **2026-12-14 (late, same PC and branch): GEN-040, GEN-042, GEN-043, GEN-045..051 written, run on the real app and
+    registered; all pass and are marked Automated (46 of 119).** Read me open points 6 and 7 added.
+    - GEN-040 `tests/diagnostics_layout_test.py` (20 checks): 5 products, words from Raw Data, every tab = the model.
+    - GEN-042 `tests/log_start_stop_test.py` (9), GEN-043 `tests/log_content_test.py` (6), GEN-045
+      `tests/log_name_clash_test.py` (9; a warm-up log, then Start / Stop / Start within one second), GEN-046
+      `tests/disconnect_while_logging_test.py` (7), GEN-047 `tests/exit_while_logging_test.py` (7; converts in a new
+      session).
+    - GEN-048 `tests/csv_export_test.py` (6), GEN-049 `tests/csv_angle_unit_test.py` (10), GEN-050
+      `tests/csv_unknown_product_test.py` (7; saves a screenshot of the cut-off card), GEN-051
+      `tests/csv_bad_input_test.py` (16; empty, random and 64 MB logs in `AICS2 TEST REPORT/Logs/GEN-051`, the big
+      ones deleted at the end).
+    - Test problems found and fixed: GEN-042 timed the name from before Start Log's slow Invoke (AICS names the log
+      at its end); GEN-043's first log ran 9 s (the wait counted the Invoke); GEN-050 read the cut caption "Progr..."
+      as the percent (`once` now merges a label with its cut form); GEN-051's Cancel window was tight (the medium
+      log's rate included read delays: the large log is now at least 64 MB) and the medium log converted too fast
+      to read two percents (that check moved to the large log). AICS findings logged as observations, not fails.
+    - The ten through the runner with GEN-074 (its tab reader moved to `status_lights`), 17:56-18:14: all 11 pass.
+  - **Next, in this order:** run all files together once (`tools/run_tests.py`, 47 files, about 55 min, from a
+    terminal) before the next demo; then Configuration (GEN-052+, OCT-012+). Raise with the user / testing lead: the
+    GEN-009 size defect, the late Raw Data line (after Clear still 1-3.6 s on this PC), the "No data" flash at 1 Hz,
+    open point 5 (0xA2A6 in GEN-037), open points 6 (CSV GNSS fix columns 0 on OCT3) and 7 (cut-off CSV card texts),
+    the slow Logging view reads until the first log, %.2f radians in the CSV. **Blocked:** GEN-076 (Firmware Update: "choose a valid package") needs a firmware
     test package: building one needs the package password, which must not be used or copied; ask the user for a test
     package. Never press Update or Yes.
   - **Cannot run here:** the Hardware cases (5 generic, 12 OCT: no device on this PC) and the Virtual port cases

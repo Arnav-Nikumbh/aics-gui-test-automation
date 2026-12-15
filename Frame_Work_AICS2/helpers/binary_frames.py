@@ -20,6 +20,7 @@ FORMATS = {"u8": "<B", "i8": "<b", "u16": "<H", "i16": "<h", "u32": "<I", "i32":
            "f32": "<f", "f64": "<d"}
 FIRMWARE_GRAVITY = 9.7841  # TelemetryDecoder.FIRMWARE_GRAVITY
 METRES_PER_SECOND_PER_KNOT = 1852.0 / 3600.0
+DEV_INFO = 0xA2A6  # DeviceInfo.PROPERTY_ID: the identity AICS reads while connecting, not an output message
 
 
 def message_definitions(product):
@@ -29,6 +30,13 @@ def message_definitions(product):
     for override in messages.get("binaryOverrides", []):
         by_id[int(override["id"], 16)] = override
     return {int(text, 16): by_id[int(text, 16)] for text in messages["binary"]}
+
+
+def streamed_messages(product):
+    """{message id: definition} of the messages the simulator streams for ``product`` (OutputMessageEncoder): every
+    binary message of the descriptor except DEV_INFO, which is the reply to AICS's identity read (and NavPro, the
+    packet with a little-endian header, which no descriptor lists)."""
+    return {key: value for key, value in message_definitions(product).items() if key != DEV_INFO}
 
 
 def parse_line(text):
@@ -72,8 +80,26 @@ def uniform(value, unit):
     return value
 
 
+def frame_time(decoded):
+    """The frame's time stamp in seconds since 1970 (time.utcSec + time.micro / 1e6) from ``decode``'s result, or None
+    if the message has none (EXTD_GPS_PARA, DEV_INFO). The simulator stamps frames with the PC's clock."""
+    if "time.utcSec" not in decoded:
+        return None
+    return decoded["time.utcSec"] + decoded.get("time.micro", 0.0) / 1e6
+
+
+def line_time(line, definitions):
+    """The time stamp of a Raw Data line (``frame_time``), or None if the line is not a whole frame of one of
+    ``definitions``' messages or that message has no time stamp."""
+    frame = parse_line(line)
+    if not frame or len(frame) < 9 or frame_problems(frame) or message_id(frame) not in definitions:
+        return None
+    return frame_time(decode(frame, definitions[message_id(frame)]))
+
+
 def decode(frame, definition):
-    """{quantity: value in AICS's units} of every numeric field with a quantity."""
+    """{quantity: value in AICS's units} of every numeric field with a quantity, plus the values TelemetryDecoder
+    works out (addDerivedValues: nav.speed = sqrt(vn² + ve²) when the message has vn and ve but no speed)."""
     values = {}
     for field in definition["fields"]:
         if not field.get("quantity") or field["type"] not in FORMATS:
@@ -81,4 +107,7 @@ def decode(frame, definition):
         raw = struct.unpack_from(FORMATS[field["type"]], frame, field["at"])[0]
         engineering = raw * field.get("scale", 1.0) + field.get("offset", 0.0)
         values[field["quantity"]] = uniform(engineering, field.get("unit"))
+    if "nav.vn" in values and "nav.ve" in values and "nav.speed" not in values:
+        north, east = values["nav.vn"], values["nav.ve"]
+        values["nav.speed"] = math.sqrt(north * north + east * east)  # as Java: x * x, not pow
     return values
